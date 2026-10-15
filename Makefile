@@ -294,7 +294,7 @@ endif
 
 
 # === Ansible Playbooks ===
-.PHONY: ansible ansible-all ansible-infra ansible-services ansible-pfsense update update-dns expand-disk
+.PHONY: ansible ansible-all ansible-infra ansible-services ansible-pfsense update update-dns expand-disk maintenance-on maintenance-off update-inner update-nodes-inner update-guests-inner
 
 ansible-all:
 	@$(ANSIBLE_PLAYBOOK) ansible/playbooks/site.yml --skip-tags unifi-user $(if $(TAGS),--tags $(TAGS))
@@ -330,14 +330,30 @@ update-tenants: tenant-inventory-check
 # one-at-a-time reboots (update-all.yml, hosts all:!proxmox:!mcp), then the cluster's
 # :latest re-pull (k8s-update). VM=<host> limits the guest play to one host and
 # skips the node and cluster halves.
+#
+# The Alertmanager lane is muted for the run by scripts/with-maintenance.sh (maintenance-on/off):
+# off always runs and the wrapped command's exit status is kept. NO_MAINT=1 skips it. The wrapper
+# calls plain `make` (no recursive-make macro), so `make -n update` prints and executes nothing.
+maintenance-on:
+	@ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook ansible/playbooks/alert-maintenance.yml --tags on
+
+maintenance-off:
+	@ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook ansible/playbooks/alert-maintenance.yml --tags off
+
+update-nodes-inner:
+	@ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventory/proxmox.yaml ansible/playbooks/update-nodes.yml $(if $(LIMIT),--limit $(LIMIT),) $(IDLE_ARGS)
+
+update-guests-inner:
+	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml -i ansible/inventory/vps.yaml ansible/playbooks/update-all.yml $(IDLE_ARGS)
+
+# Prerequisites run in order (this target is never run with -j).
+update-inner: update-nodes-inner update-guests-inner update-tenants k8s-update
+
 update: tenant-inventory-check
 ifdef VM
 	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml -i ansible/inventory/vps.yaml ansible/playbooks/update-all.yml --limit $(VM) $(IDLE_ARGS)
 else
-	@$(MAKE) update-nodes
-	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml -i ansible/inventory/vps.yaml ansible/playbooks/update-all.yml $(IDLE_ARGS)
-	@$(MAKE) update-tenants
-	@$(MAKE) k8s-update
+	@NO_MAINT=$(NO_MAINT) scripts/with-maintenance.sh make update-inner
 endif
 
 # Pause AdGuard filtering on BOTH resolver instances (no config sync — IaC deploys them identically)
@@ -352,7 +368,7 @@ dns-records:
 # Patch the cluster nodes one at a time; a node reboots only for a new kernel, after
 # draining its Talos guest, HA node-maintenance and ceph noout (LIMIT= for one node).
 update-nodes:
-	@ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventory/proxmox.yaml ansible/playbooks/update-nodes.yml $(if $(LIMIT),--limit $(LIMIT),) $(IDLE_ARGS)
+	@NO_MAINT=$(NO_MAINT) scripts/with-maintenance.sh make update-nodes-inner
 
 update-dns:
 	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml ansible/playbooks/update-dns.yml

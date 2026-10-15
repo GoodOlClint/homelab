@@ -577,7 +577,8 @@ All `ansible-*` targets support `TAGS=<tag>` to filter by play-level tags (e.g.,
 | `ansible-infra` | Run infrastructure playbook only |
 | `ansible-services` | Run services playbook only |
 | `ansible-pfsense` | Run pfSense playbook (DHCP + DNS registration) |
-| `update` | Fleet patch: `update-nodes` (cluster nodes, serial), then guests + worklab + VPS with one-at-a-time reboots, then `k8s-update`. `make update VM=<host>` patches one guest |
+| `update` | Fleet patch: `update-nodes` (cluster nodes, serial), then guests + worklab + VPS with one-at-a-time reboots, then `k8s-update`. Alertmanager is muted for the run (`NO_MAINT=1` skips it). `make update VM=<host>` patches one guest, unmuted |
+| `maintenance-on` / `maintenance-off` | Add / expire the Alertmanager silence `make update` and `make update-nodes` use |
 | `update-dns` | Update DNS configuration |
 | `backup-finalize` | Register the PBS datastore as PVE storage (once, after PBS provisioning; prerequisite for `backup_jobs` terraform applies) |
 | `expand-disk` | Expand root filesystem on service VMs |

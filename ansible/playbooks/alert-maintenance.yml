@@ -1,0 +1,91 @@
+# Mute the Alertmanager ntfy lane (ADR 0011) around `make update`: `make maintenance-on|off`, play tags `on` / `off`.
+# Uptime Kuma is not muted: the collection's maintenance module cannot attach monitors, so a window mutes nothing.
+- name: Alert maintenance on
+  hosts: localhost
+  gather_facts: false
+  tags: ["on"]
+  vars: &maint_vars
+    alert_maintenance_hours: 3
+    alert_maintenance_title: make update maintenance
+    alert_maintenance_author: make-update
+    # Alerts that stay live during maintenance: disk/inode/PV exhaustion, NIC temperature, UPS.
+    alert_maintenance_keep_live: "HighDiskUsage.*|HighInodeUsage.*|PersistentVolume.*|NICOverTemperature.*|UPS.*"
+    alert_maintenance_kubeconfig: "{{ playbook_dir }}/../../kubernetes/talos/.secrets/kubeconfig"
+    _amtool:
+      - kubectl
+      - --kubeconfig
+      - "{{ alert_maintenance_kubeconfig }}"
+      - -n
+      - monitoring
+      - exec
+      - deploy/alertmanager
+      - --
+      - amtool
+      - --alertmanager.url=http://localhost:9093
+  tasks:
+    - name: Alertmanager silence
+      block:
+        - name: List active silences
+          ansible.builtin.command:
+            argv: "{{ _amtool + ['-o', 'json', 'silence', 'query'] }}"
+          register: _am_query
+          changed_when: false
+          check_mode: false
+
+        - name: Add the maintenance silence when none is active
+          ansible.builtin.command:
+            argv: >-
+              {{ _amtool + ['silence', 'add',
+              '--author=' ~ alert_maintenance_author,
+              '--comment=' ~ alert_maintenance_title,
+              '--duration=' ~ alert_maintenance_hours ~ 'h',
+              'alertname=~.+',
+              'alertname!~' ~ alert_maintenance_keep_live] }}
+          when: >-
+            (_am_query.stdout | from_json | default([], true)
+            | selectattr('comment', 'equalto', alert_maintenance_title) | list | length) == 0
+          changed_when: true
+      rescue:
+        - name: Record the Alertmanager failure
+          ansible.builtin.set_fact:
+            _maint_failed: "{{ (_maint_failed | default([])) + ['alertmanager'] }}"
+
+    - name: Fail when the silence failed
+      ansible.builtin.fail:
+        msg: "maintenance-on failed for: {{ _maint_failed | join(', ') }}"
+      when: _maint_failed | default([]) | length > 0
+
+- name: Alert maintenance off
+  hosts: localhost
+  gather_facts: false
+  tags: ["off"]
+  vars: *maint_vars
+  tasks:
+    - name: Alertmanager silence
+      block:
+        - name: List active silences
+          ansible.builtin.command:
+            argv: "{{ _amtool + ['-o', 'json', 'silence', 'query'] }}"
+          register: _am_query
+          changed_when: false
+          check_mode: false
+
+        - name: Expire every maintenance silence
+          ansible.builtin.command:
+            argv: >-
+              {{ _amtool + ['silence', 'expire']
+              + (_am_query.stdout | from_json | default([], true)
+              | selectattr('comment', 'equalto', alert_maintenance_title) | map(attribute='id') | list) }}
+          when: >-
+            (_am_query.stdout | from_json | default([], true)
+            | selectattr('comment', 'equalto', alert_maintenance_title) | list | length) > 0
+          changed_when: true
+      rescue:
+        - name: Record the Alertmanager failure
+          ansible.builtin.set_fact:
+            _maint_failed: "{{ (_maint_failed | default([])) + ['alertmanager'] }}"
+
+    - name: Fail when the silence failed
+      ansible.builtin.fail:
+        msg: "maintenance-off failed for: {{ _maint_failed | join(', ') }}"
+      when: _maint_failed | default([]) | length > 0
