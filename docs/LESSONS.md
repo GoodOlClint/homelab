@@ -624,3 +624,11 @@ Never tighten the VLAN 30 firewall without keeping services→nodes TCP 9100 and
 ### Never use `define`/`$(eval export)` in the Makefile for secret propagation, and never a top-level `export X :=` for a secret
 
 Never use `define`/`$(eval export)` in the Makefile for secret propagation, and never a top-level `export X :=` for a secret — target-specific `export X = $(call _secret,…)` on `TF_TARGETS` (#12)
+
+### Never trust a NAS iSCSI volume id after a LUN is deleted or created until the node's device has been dropped and re-probed
+
+2026-11-29, tenant data-lake work: after a thick LUN was replaced by a thin one and three snapshot clones were created and deleted, DSM handed a new clone the freed LUN 1. A plain `iscsiadm -m session --rescan` on the node kept the previous clone's WWN on `sda`, so `pvesm list` showed the old clone's id for the new LUN. A consumer attaching by that id would have got different data from what it expected. Dropping the device (`/sys/block/sda/device/delete`) and rescanning brought up the new WWN. Separately, deleted LUNs that per-LUN permissions no longer expose stay behind as 0-byte devices until they are dropped.
+
+### Never treat a Synology thin-LUN snapshot taken under write load as crash-consistent
+
+2026-11-29, tenant snapshot-clone gate: an on-demand snapshot of a thin LUN, taken while an S3 store was writing, cloned to a scratch VM. ext4 replayed cleanly, but the store's LMDB file had headers pointing at zeroed pages. Those were pages the guest had fdatasynced before writing the header, so a later write at a high LUN address was in the image while earlier flushed writes at low addresses were not. A second clone of the same snapshot, inspected before anything started on it, was identical, so the image itself was bad. On the host: write cache "write back", FUA 1, VM disk `cache=none`, so flushes reached the NAS. A guest hard reset mid-write lost nothing. A snapshot taken during a 6-second `fsfreeze` restored whole (all objects hash-verified). One NAS and one LUN were tested; a Synology support question is open with the operator.
