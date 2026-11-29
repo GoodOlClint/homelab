@@ -109,6 +109,7 @@ Phase 1 gates, all run with the real tenant token and identities:
 - 1.4: deferred until the tenant's domain exists (`dns:` is optional).
 - 1.5: both tenant projects, an operator-workstation identity (org role no-access, admin on both projects) and the admin-project tokens were created through the API. The homelab identity was removed from both projects and is refused on both.
 - 1.6/1.7: the role formatted and mounted the tenant LUN, created the datastore, user and token; `backup-finalize` added the PVE storage entry; `make backup-jobs` added the nightly job. The data-lake iSCSI entry lists its LUN on the GPU node only.
+- 1.2 amended (operator, 2026-11-29): the tenant's iSCSI LUN storages get `PVEDatastoreAdmin`, not `PVEDatastoreUser`. PVE's `check_volume_access` lets a user list or attach a volume with no owner VM only with `Datastore.Allocate`. That also lets the tenant edit the storage entry. The NAS's other target is masked to the PBS guest's initiator and allows one session, which bounds the repoint risk.
 - Gates 2–7 run when the tenant builds its first guest.
 
 ### Phase 2: GPU release (after ms-01b returns)

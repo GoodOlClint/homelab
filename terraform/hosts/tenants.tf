@@ -25,7 +25,8 @@ locals {
       "${t}/${s}" => {
         tenant  = t
         storage = s
-        role    = s == v.image_store.id ? "PVEDatastoreAdmin" : "PVEDatastoreUser" # image upload needs Datastore.AllocateTemplate
+        # Datastore.Allocate: image uploads (AllocateTemplate) and attaching an unowned LUN volume (PVE check_volume_access)
+        role = contains(concat([v.image_store.id], [for l in try(v.iscsi_luns, []) : l.storage_id]), s) ? "PVEDatastoreAdmin" : "PVEDatastoreUser"
       }
     }
   ]...)
