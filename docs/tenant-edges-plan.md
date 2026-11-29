@@ -103,6 +103,14 @@ Phase 1 gates, all run with the real tenant token and identities:
 6. **PBS:** after the first nightly job, the tenant datastore holds snapshots of the test VM; the tenant token restores one to a scratch VMID; each token is denied listing and restoring the other's datastore; the PBS disk is absent from every storage the tenant can attach.
 7. **Patching:** `make update` with no include runs as today; with the include, the tenant hosts appear in the resolved host list and are patched; with a wrong path, it fails.
 
+**Phase 1 results (2026-11-29), first tenant, applied without DNS:**
+- 1.2: `make hosts-apply` created the pool, user, token and six ACLs (9 resources). A probe with the tenant token lists only its pool, its three storages and no VMs.
+- 1.3: `make sdn-apply REAPPLY=1` created the VNET; the bridge is up on the GPU node. UniFi network and pfSense interface were made by hand; pfSense rules are being entered from the private rule sheet.
+- 1.4: deferred until the tenant's domain exists (`dns:` is optional).
+- 1.5: both tenant projects, an operator-workstation identity (org role no-access, admin on both projects) and the admin-project tokens were created through the API. The homelab identity was removed from both projects and is refused on both.
+- 1.6/1.7: the role formatted and mounted the tenant LUN, created the datastore, user and token; `backup-finalize` added the PVE storage entry; `make backup-jobs` added the nightly job. The data-lake iSCSI entry lists its LUN on the GPU node only.
+- Gates 2–7 run when the tenant builds its first guest.
+
 ### Phase 2: GPU release (after ms-01b returns)
 
 Same sequence in both plans:
