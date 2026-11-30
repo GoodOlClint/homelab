@@ -1,0 +1,32 @@
+---
+# Create-or-converge one PBS job. In: _job_cmd (sync-job | prune-job | verify-job), _job_id,
+# _job_live (list read before any write), _job_create (immutable fields, passed only on create;
+# preflight proved them equal on an existing job), _job_want (mutable fields; null = unset).
+- name: "Converge {{ _job_cmd }} {{ _job_id }}"
+  vars:
+    _cur: "{{ _job_live | selectattr('id', 'equalto', _job_id) | first | default({}) }}"
+    _create_args: >-
+      {%- set a = [] -%}
+      {%- for k, v in _job_create.items() -%}
+      {%- set _ = a.extend(['--' ~ k, v | string]) -%}
+      {%- endfor -%}
+      {%- for k, v in _job_want.items() if not (v is none or (v | string) in ['None', '']) -%}
+      {%- set _ = a.extend(['--' ~ k, (v | string | lower) if (v | string | lower) in ['true', 'false'] else (v | string)]) -%}
+      {%- endfor -%}
+      {{ a }}
+    _update_args: >-
+      {%- set a = [] -%}
+      {%- for k, v in _job_want.items() -%}
+      {%- set c = _cur.get(k) -%}
+      {%- set vb = (v | string | lower) in ['true', 'false'] -%}
+      {%- if v is none or (v | string) in ['None', ''] -%}
+      {%- if c is not none -%}{%- set _ = a.extend(['--delete', k]) -%}{%- endif -%}
+      {%- elif ((false if (vb and c is none) else c) | string | lower) != (v | string | lower) -%}
+      {%- set _ = a.extend(['--' ~ k, (v | string | lower) if vb else (v | string)]) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ a }}
+  ansible.builtin.command:
+    argv: "{{ ['proxmox-backup-manager', _job_cmd, 'update' if _cur else 'create', _job_id] + (_update_args if _cur else _create_args) }}"
+  when: not _cur or _update_args | length > 0
+  changed_when: true

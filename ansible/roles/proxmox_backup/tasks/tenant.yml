@@ -246,3 +246,25 @@
   register: _t_prune
   failed_when: _t_prune.rc != 0 and 'already exists' not in _t_prune.stderr
   changed_when: _t_prune.rc == 0
+
+- name: Read verify jobs
+  ansible.builtin.command: proxmox-backup-manager verify-job list --output-format json
+  register: _t_verify_jobs
+  changed_when: false
+
+- name: Reject a verify job of this name that targets another store
+  ansible.builtin.assert:
+    that: (_t_verify_jobs.stdout | from_json | selectattr('id', 'equalto', 'verify-' ~ _t_pbs.datastore) | map(attribute='store') | list | difference([_t_pbs.datastore])) | length == 0
+    fail_msg: "Verify job verify-{{ _t_pbs.datastore }} exists for another store; refusing to touch it."
+    quiet: true
+
+- name: Converge the tenant weekly verify job
+  ansible.builtin.include_tasks: offsite_job.yml
+  vars:
+    _job_cmd: verify-job
+    _job_id: "verify-{{ _t_pbs.datastore }}"
+    _job_live: "{{ _t_verify_jobs.stdout | from_json }}"
+    _job_create:
+      store: "{{ _t_pbs.datastore }}"
+    _job_want:
+      schedule: weekly
