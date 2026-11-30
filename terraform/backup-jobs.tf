@@ -55,7 +55,9 @@ resource "proxmox_backup_job" "tenants" {
   enabled   = true
   protected = false
   prune_backups = {
-    keep-all = "1"
+    keep-daily   = "7"
+    keep-weekly  = "4"
+    keep-monthly = "3"
   }
   repeat_missed    = true
   notes_template   = "{{guestname}} - IaC tenant backup job"
