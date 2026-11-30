@@ -111,6 +111,7 @@ Phase 1 gates, all run with the real tenant token and identities:
 - 1.6/1.7: the role formatted and mounted the tenant LUN, created the datastore, user and token; `backup-finalize` added the PVE storage entry; `make backup-jobs` added the nightly job. The data-lake iSCSI entry lists its LUN on the GPU node only.
 - 1.2 amended (operator, 2026-11-29): the tenant's iSCSI LUN storages get `PVEDatastoreAdmin`, not `PVEDatastoreUser`. PVE's `check_volume_access` lets a user list or attach a volume with no owner VM only with `Datastore.Allocate`. That also lets the tenant edit the storage entry. The NAS's other target is masked to the PBS guest's initiator and allows one session, which bounds the repoint risk.
 - 1.2 amended (operator, 2026-11-29): the tenant's `<tenant>-pbs` storage gets `PVEDatastoreUser`, so the tenant token can list and restore its own backups (gate 6). The storage connects with the tenant PBS token, which reaches only the tenant datastore; the fleet PBS storage stays 403.
+- Offsite (operator, 2026-11-30, [ADR 0070](decisions/0070-tenant-backups-may-go-offsite-to-a-dedicated-tenant-only-bucket-in-the-homelab-s-b2-account-until-the-tenant-has-its-own.md)): the tenant's PVE storage encrypts on the node with the tenant's key; a pull sync with `encrypted-only` copies the tenant datastore to its own B2 bucket and PBS S3 datastore. Never the fleet bucket.
 - Gates 2–7 run when the tenant builds its first guest.
 
 ### Phase 2: GPU release (after ms-01b returns)
