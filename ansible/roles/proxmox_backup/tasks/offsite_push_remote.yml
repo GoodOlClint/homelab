@@ -64,15 +64,16 @@
     | selectattr('roleid', 'eq', 'DatastoreAdmin') | selectattr('ugid', 'eq', _p_user) | list | length == 0
   changed_when: true
 
-- name: Mint the push token and hand it to the remote
+- name: Generate the push token
+  ansible.builtin.command: proxmox-backup-manager user generate-token {{ _p_user }} {{ _p_token }}
+  register: _p_tok
+  changed_when: true
+  no_log: true
+  when: not _p_token_exists
+
+- name: Hand the token minted this run to the remote
   when: not _p_token_exists
   block:
-    - name: Generate the push token
-      ansible.builtin.command: proxmox-backup-manager user generate-token {{ _p_user }} {{ _p_token }}
-      register: _p_tok
-      changed_when: true
-      no_log: true
-
     - name: Grant the new token DatastoreAdmin on the offsite stores
       ansible.builtin.command: >-
         proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}!{{ _p_token }}'
@@ -110,12 +111,16 @@
   rescue:
     - name: Delete the token minted this run
       ansible.builtin.command: proxmox-backup-manager user delete-token {{ _p_user }} {{ _p_token }}
-      changed_when: true
+      register: _p_del
+      changed_when: _p_del.rc == 0
       failed_when: false
 
     - name: Fail after the new push token could not reach the remote
       ansible.builtin.fail:
-        msg: "The push token minted this run did not reach remote {{ _p_remote }} and was deleted; fix the cause and rerun."
+        msg: >-
+          The push token minted this run did not reach remote {{ _p_remote }}.
+          {{ 'It was deleted.' if _p_del.rc == 0 else 'It could NOT be deleted (' ~ (_p_del.stderr | default('') | trim) ~ '); delete ' ~ _p_user ~ '!' ~ _p_token ~ ' by hand.' }}
+          Fix the cause and rerun.
   always:
     - name: Drop the token secret from this run
       ansible.builtin.set_fact:
