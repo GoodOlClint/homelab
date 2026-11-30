@@ -52,6 +52,58 @@ pbs_datastores:
     keep_monthly: 3
     keep_yearly: 0
 
+# Offsite (B2) datastores, ADR 0073. Real values live in the gitignored ansible/group_vars/local/all.yml.
+# A tenant's entry is `tenants.<t>.pbs.offsite` in network-data/local/tenants.yaml, same fields.
+#
+# pbs_offsite:
+#   - datastore: example-b2            # exact name; PBS uses it as the bucket object prefix
+#     endpoint_id: example-b2-ep       # one endpoint per entry (one B2 key per bucket)
+#     endpoint_host: s3.example-region.example.com
+#     region: example-region
+#     bucket: example-bucket
+#     access_key_id: EXAMPLEKEYID      # the secret key is /pbs-offsite b2_<datastore>_secret_key (hyphens become underscores)
+#     cache_path: /mnt/example-cache   # local cache; never inside or around another store's path
+#     gc_schedule: daily               # optional, default daily
+#     init: false                      # true only to start an empty prefix; false adopts and needs the prefix to exist
+#     path_style: false                # optional; compared to a live endpoint when set
+#     provider_quirks: []              # optional; compared to a live endpoint when set
+#     pull:                            # fleet: source is a fleet datastore; tenant: its own datastore
+#       id: pull-example-b2            # optional, default pull-<datastore>
+#       source: synology
+#       owner: backup@pbs
+#       max_depth: null                # optional
+#       schedule: null                 # null or absent = unscheduled
+#     prune:
+#       id: prune-example-b2           # optional, default prune-<datastore>
+#       schedule: daily                # null = unscheduled; absent = daily
+#       keep_last: 3                   # keep_hourly/daily/weekly/monthly/yearly likewise; 0 or absent = unset
+#       keep_daily: 7
+#     verify:
+#       id: verify-example-b2          # optional, default verify-<datastore>
+#       schedule: monthly              # null = unscheduled; absent = monthly
+# `encrypted-only true` and `remove-vanished false` are fixed on every offsite sync job.
+pbs_offsite: []
+
+# Namespace push jobs from a fleet datastore into offsite stores, through a loopback remote.
+#
+# pbs_offsite_push:
+#   key: Backblaze                     # sync encryption key name; material and fingerprint are in /pbs
+#   source_store: synology             # optional, default the first fleet datastore
+#   owner: null                        # optional job owner
+#   remote:                            # all optional
+#     name: b2-loopback
+#     host: "{{ pbs_fqdn }}"
+#     port: 8007
+#     fingerprint: null
+#     auth_user: backup@pbs
+#     token_name: b2-push
+#   jobs:
+#     - id: b2-ns-example
+#       ns: example                    # source namespace; remote_ns defaults to it
+#       store: example-b2              # destination offsite datastore
+#       schedule: null                 # null or absent = unscheduled
+pbs_offsite_push: {}
+
 # Verification schedule (separate from datastore)
 pbs_verify_schedule: "weekly"
 

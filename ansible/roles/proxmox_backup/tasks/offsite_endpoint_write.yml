@@ -1,0 +1,30 @@
+---
+# In: _ep (normalized offsite entry), _ep_mode (create | rotate), _ep_secret (the B2 secret key).
+# Rotation sets the access key ID and the secret together; success is a bucket check afterwards.
+- name: "Create S3 endpoint {{ _ep.endpoint_id }}"
+  ansible.builtin.include_tasks: offsite_api.yml
+  vars:
+    _api_method: POST
+    _api_path: /config/s3
+    _api_body: >-
+      {{ {'id': _ep.endpoint_id, 'endpoint': _ep.endpoint_host, 'region': _ep.region,
+          'access-key': _ep.access_key_id, 'secret-key': _ep_secret}
+         | combine({'path-style': _ep.path_style} if _ep.path_style is not none else {})
+         | combine({'provider-quirks': _ep.provider_quirks} if _ep.provider_quirks is not none else {}) }}
+  when: _ep_mode == 'create'
+  no_log: true
+
+- name: "Rotate the credentials of S3 endpoint {{ _ep.endpoint_id }}"
+  ansible.builtin.include_tasks: offsite_api.yml
+  vars:
+    _api_method: PUT
+    _api_path: "/config/s3/{{ _ep.endpoint_id }}"
+    _api_body:
+      access-key: "{{ _ep.access_key_id }}"
+      secret-key: "{{ _ep_secret }}"
+  when: _ep_mode == 'rotate'
+  no_log: true
+
+- name: "Prove access to bucket {{ _ep.bucket }} through {{ _ep.endpoint_id }}"
+  ansible.builtin.command: proxmox-backup-manager s3 check {{ _ep.endpoint_id }} {{ _ep.bucket }}
+  changed_when: true

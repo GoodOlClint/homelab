@@ -21,6 +21,19 @@ tenants:
       datastore: example              # PBS datastore name
       lun: 2                          # LUN number on the existing PBS iSCSI target
       mountpoint: /mnt/pbs-example
+      offsite:                        # optional B2 copy of the tenant's datastore (ADR 0073); fields as in the proxmox_backup role defaults (pbs_offsite)
+        datastore: example-b2         # exact name; also the bucket object prefix
+        endpoint_id: example-b2-ep
+        endpoint_host: s3.example-region.example.com
+        region: example-region
+        bucket: example-bucket
+        access_key_id: EXAMPLEKEYID   # the secret key lives in the tenant admin project, path /pbs, name b2_secret_key
+        cache_path: /mnt/example-cache
+        init: false
+        pull:
+          source: example             # must be this tenant's own datastore
+          owner: example-backup@pbs
+          schedule: null              # null = unscheduled
     backup:
       schedule: "03:30"               # nightly PVE backup job selecting the tenant pool
     inventory: ""                     # absolute path to the tenant repo's generated Ansible inventory ("" = not bound yet)

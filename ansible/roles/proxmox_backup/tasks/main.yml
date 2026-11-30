@@ -769,6 +769,8 @@
   loop: "{{ pbs_datastores }}"
   changed_when: true
 
+- ansible.builtin.import_tasks: offsite.yml
+
 - name: Display PBS configuration summary
   ansible.builtin.debug:
     msg: |

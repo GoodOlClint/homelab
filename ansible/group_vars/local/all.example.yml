@@ -3,3 +3,6 @@
 
 # Override default timezone for Docker containers (default: America/Chicago)
 # timezone: "America/New_York"
+
+# PBS offsite (B2) bindings: pbs_offsite and pbs_offsite_push. Field reference and placeholders are
+# in ansible/roles/proxmox_backup/defaults/main.yml.

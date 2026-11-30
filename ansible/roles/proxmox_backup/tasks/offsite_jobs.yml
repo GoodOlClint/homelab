@@ -1,0 +1,39 @@
+---
+# Plan step 6 for one entry (_o): pull, prune and verify jobs of the offsite store.
+# `encrypted-only true` and `remove-vanished false` are policy, not bindings.
+- name: "Converge pull job {{ _o.pull.id }}"
+  ansible.builtin.include_tasks: offsite_job.yml
+  vars:
+    _job_cmd: sync-job
+    _job_id: "{{ _o.pull.id }}"
+    _job_live: "{{ _off_live.sync }}"
+    _job_create:
+      store: "{{ _o.datastore }}"
+      remote-store: "{{ _o.pull.source }}"
+    _job_want:
+      owner: "{{ _o.pull.owner }}"
+      max-depth: "{{ _o.pull.max_depth }}"
+      encrypted-only: true
+      remove-vanished: false
+      schedule: "{{ _o.pull.schedule }}"
+
+- name: "Converge prune job {{ _o.prune.id }}"
+  ansible.builtin.include_tasks: offsite_job.yml
+  vars:
+    _job_cmd: prune-job
+    _job_id: "{{ _o.prune.id }}"
+    _job_live: "{{ _off_live.prune }}"
+    _job_create:
+      store: "{{ _o.datastore }}"
+    _job_want: "{{ _o.prune.keep | combine({'schedule': _o.prune.schedule}) }}"
+
+- name: "Converge verify job {{ _o.verify.id }}"
+  ansible.builtin.include_tasks: offsite_job.yml
+  vars:
+    _job_cmd: verify-job
+    _job_id: "{{ _o.verify.id }}"
+    _job_live: "{{ _off_live.verify }}"
+    _job_create:
+      store: "{{ _o.datastore }}"
+    _job_want:
+      schedule: "{{ _o.verify.schedule }}"
