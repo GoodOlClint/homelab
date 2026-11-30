@@ -1,0 +1,47 @@
+---
+# In: _o. The pull job's owner (and its user, when the owner is a token) must read the source
+# store and back up into the offsite store; PBS intersects a token's rights with its user's.
+- name: Collect the pull permissions to hold
+  ansible.builtin.set_fact:
+    _pa_needs: >-
+      {%- set owner = _o.pull.owner -%}
+      {%- set ids = [owner] + ([owner.split('!')[0]] if '!' in owner else []) -%}
+      {%- set out = [] -%}
+      {%- for i in ids -%}
+      {%- set _ = out.append({'id': i, 'path': '/datastore/' ~ _o.pull.source, 'priv': 'Datastore.Read', 'role': 'DatastoreReader'}) -%}
+      {%- set _ = out.append({'id': i, 'path': '/datastore/' ~ _o.datastore, 'priv': 'Datastore.Backup', 'role': 'DatastoreBackup'}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Read the effective permissions of the pull owner
+  ansible.builtin.command: proxmox-backup-manager user permissions {{ item.id }} --path {{ item.path }} --output-format json
+  loop: "{{ _pa_needs }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.path }}"
+  register: _pa_perms
+  changed_when: false
+
+- name: Grant the missing pull permissions
+  ansible.builtin.command: proxmox-backup-manager acl update {{ item.item.path }} {{ item.item.role }} --auth-id '{{ item.item.id }}'
+  loop: "{{ _pa_perms.results }}"
+  loop_control:
+    label: "{{ item.item.id }} {{ item.item.path }}"
+  when: item.item.priv not in item.stdout
+  changed_when: true
+
+- name: Read the effective permissions of the pull owner again
+  ansible.builtin.command: proxmox-backup-manager user permissions {{ item.id }} --path {{ item.path }} --output-format json
+  loop: "{{ _pa_needs }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.path }}"
+  register: _pa_perms2
+  changed_when: false
+
+- name: Assert the pull owner can read the source and back up into the offsite store
+  ansible.builtin.assert:
+    that: item.item.priv in item.stdout
+    fail_msg: "{{ item.item.id }} lacks {{ item.item.priv }} on {{ item.item.path }}."
+    quiet: true
+  loop: "{{ _pa_perms2.results }}"
+  loop_control:
+    label: "{{ item.item.id }} {{ item.item.path }}"

@@ -1,6 +1,10 @@
 ---
 # Plan step 6 for one entry (_o): pull, prune and verify jobs of the offsite store.
-# `encrypted-only true` and `remove-vanished false` are policy, not bindings.
+# Pull jobs are `encrypted-only true` and `remove-vanished false` (fixed policy, not bindings).
+# A prune job needs a schedule: a null binding keeps (or sets) a valid one and disables the job.
+- name: "Hold the pull permissions of {{ _o.pull.id }}"
+  ansible.builtin.include_tasks: offsite_pull_acl.yml
+
 - name: "Converge pull job {{ _o.pull.id }}"
   ansible.builtin.include_tasks: offsite_job.yml
   vars:
@@ -25,7 +29,12 @@
     _job_live: "{{ _off_live.prune }}"
     _job_create:
       store: "{{ _o.datastore }}"
-    _job_want: "{{ _o.prune.keep | combine({'schedule': _o.prune.schedule}) }}"
+    _job_want: >-
+      {{ _o.prune.keep | combine({
+           'schedule': _o.prune.schedule if _o.prune.schedule is not none
+                       else (_off_live.prune | selectattr('id', 'equalto', _o.prune.id) | map(attribute='schedule') | first | default('daily')),
+           'disable': _o.prune.schedule is none,
+           'max-depth': _o.prune.max_depth}) }}
 
 - name: "Converge verify job {{ _o.verify.id }}"
   ansible.builtin.include_tasks: offsite_job.yml
@@ -37,3 +46,4 @@
       store: "{{ _o.datastore }}"
     _job_want:
       schedule: "{{ _o.verify.schedule }}"
+      max-depth: "{{ _o.verify.max_depth }}"
