@@ -1,0 +1,47 @@
+---
+# In: _o (normalized entry). Cache directory, S3 datastore create when absent, GC schedule and
+# notification mode converged. Never passes --overwrite-in-use: a store another PBS still marks in
+# use fails at create, and taking it over is an operator step.
+- name: "Read the live datastores for {{ _o.datastore }}"
+  ansible.builtin.command: proxmox-backup-manager datastore list --output-format json
+  register: _od_list
+  changed_when: false
+
+- name: "Ensure cache directory {{ _o.cache_path }}"
+  ansible.builtin.file:
+    path: "{{ _o.cache_path }}"
+    state: directory
+    owner: backup
+    group: backup
+    mode: '0750'
+
+- name: "Create S3 datastore {{ _o.datastore }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['proxmox-backup-manager', 'datastore', 'create', _o.datastore, _o.cache_path,
+          '--backend', 'type=s3,client=' ~ _o.endpoint_id ~ ',bucket=' ~ _o.bucket]
+         + ([] if _o.init else ['--reuse-datastore', 'true'])
+         + ['--gc-schedule', _o.gc_schedule, '--notification-mode', 'notification-system'] }}
+  when: _od_list.stdout | from_json | selectattr('name', 'equalto', _o.datastore) | list | length == 0
+  changed_when: true
+
+- name: "Read datastore {{ _o.datastore }}"
+  ansible.builtin.command: proxmox-backup-manager datastore show {{ _o.datastore }} --output-format json
+  register: _od_show
+  changed_when: false
+
+- name: "Converge GC schedule and notification mode of {{ _o.datastore }}"
+  ansible.builtin.command:
+    argv:
+      - proxmox-backup-manager
+      - datastore
+      - update
+      - "{{ _o.datastore }}"
+      - --gc-schedule
+      - "{{ _o.gc_schedule }}"
+      - --notification-mode
+      - notification-system
+  vars:
+    _od_cfg: "{{ _od_show.stdout | from_json }}"
+  when: _od_cfg.get('gc-schedule') != _o.gc_schedule or _od_cfg.get('notification-mode', 'notification-system') != 'notification-system'
+  changed_when: true

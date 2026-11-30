@@ -1,0 +1,34 @@
+---
+# Read-only adoption evidence: the bucket must already hold objects under `<datastore>/`.
+# In: _ev (entry with endpoint_host, region, bucket, access_key_id, datastore), _ev_secret.
+# The credentials go to curl on stdin (-K -), never on the command line. Fails closed on an
+# empty or unreadable prefix.
+- name: "List the prefix {{ _ev.datastore }}/ of bucket {{ _ev.bucket }}"
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -sS
+      - --fail-with-body
+      - --max-time
+      - "30"
+      - --aws-sigv4
+      - "aws:amz:{{ _ev.region }}:s3"
+      - -K
+      - "-"
+    stdin: |
+      user = "{{ _ev.access_key_id }}:{{ _ev_secret }}"
+      url = "https://{{ _ev.endpoint_host }}/{{ _ev.bucket }}?list-type=2&prefix={{ _ev.datastore | urlencode }}/&max-keys=1"
+  register: _ev_list
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: "Require existing objects under {{ _ev.datastore }}/ in bucket {{ _ev.bucket }}"
+  ansible.builtin.assert:
+    that:
+      - _ev_list.rc == 0
+      - "'<Key>' in _ev_list.stdout"
+    fail_msg: >-
+      Bucket {{ _ev.bucket }} holds no readable objects under the prefix {{ _ev.datastore }}/ (curl exit {{ _ev_list.rc }}).
+      Check the datastore name, or set init: true to start an empty store.
+    quiet: true

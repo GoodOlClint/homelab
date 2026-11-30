@@ -1,92 +1,54 @@
 ---
-# Plan steps 3 and 4 for one entry (_o): S3 endpoint, cache directory, S3 datastore.
-# Runs only after offsite.yml's preflight proved every existing object matches its binding.
+# Plan steps 2 to 4 for one entry (_o). Runs only after offsite_preflight.yml proved every existing
+# object matches its binding. A tenant entry's endpoint and datastore already exist (preflight
+# requires it): `make pbs-tenant-offsite` owns their creation, so only the converge step runs.
 - name: "Read the live endpoint and datastore of {{ _o.datastore }}"
   ansible.builtin.set_fact:
     _o_ep: "{{ _off_live.endpoints | selectattr('id', 'equalto', _o.endpoint_id) | first | default({}) }}"
     _o_ds: "{{ _off_live.datastores | selectattr('name', 'equalto', _o.datastore) | first | default({}) }}"
     _o_rotate: "{{ lookup('ansible.builtin.env', 'PBS_OFFSITE_ROTATE') == _o.endpoint_id }}"
 
-- name: "Require tenant endpoint {{ _o.endpoint_id }} to exist and not be up for rotation"
-  ansible.builtin.fail:
-    msg: >-
-      Tenant {{ _o.scope }}'s endpoint {{ _o.endpoint_id }} is missing or a rotation was requested for it.
-      The fleet run never reads the tenant's key; run
-      `make pbs-tenant-offsite TENANT={{ _o.scope }}` (add PBS_OFFSITE_ROTATE={{ _o.endpoint_id }} to rotate).
-  when:
-    - _o.scope != 'fleet'
-    - not _o_ep or _o_rotate
-
-- name: "Read the B2 secret key for {{ _o.datastore }}"
-  infisical.vault.read_secrets:
-    url: "{{ bootstrap_config.infisical_url }}"
-    auth_method: token_auth
-    token: "{{ infisical_login.login_data.access_token }}"
-    project_id: "{{ bootstrap_config.infisical_project_id }}"
-    env_slug: prod
-    path: /pbs-offsite
-    secret_name: "b2_{{ _o.datastore | lower | replace('-', '_') }}_secret_key"
-  delegate_to: localhost
-  become: false
-  check_mode: false
-  register: _o_secret_read
-  no_log: true
+- name: "Read the B2 secret key and write what needs it for {{ _o.datastore }}"
   when:
     - _o.scope == 'fleet'
-    - not _o_ep or _o_rotate
+    - not _o_ep or _o_rotate or (not _o_ds and not _o.init)
+  block:
+    - name: "Read the B2 secret key for {{ _o.datastore }}"
+      infisical.vault.read_secrets:
+        url: "{{ bootstrap_config.infisical_url }}"
+        auth_method: token_auth
+        token: "{{ infisical_login.login_data.access_token }}"
+        project_id: "{{ bootstrap_config.infisical_project_id }}"
+        env_slug: prod
+        path: /pbs-offsite
+        secret_name: "b2_{{ _o.datastore | lower | replace('-', '_') }}_secret_key"
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      register: _o_secret_read
+      no_log: true
 
-- name: "Write S3 endpoint {{ _o.endpoint_id }}"
-  ansible.builtin.include_tasks: offsite_endpoint_write.yml
-  vars:
-    _ep: "{{ _o }}"
-    _ep_mode: "{{ 'rotate' if _o_ep else 'create' }}"
-    _ep_secret: "{{ _o_secret_read.secrets[0].value }}"
-  when:
-    - _o.scope == 'fleet'
-    - not _o_ep or _o_rotate
-  no_log: true
+    - name: "Require existing objects under the prefix of {{ _o.datastore }}"
+      ansible.builtin.include_tasks: offsite_evidence.yml
+      vars:
+        _ev: "{{ _o }}"
+        _ev_secret: "{{ _o_secret_read.secrets[0].value }}"
+      when: not _o_ds and not _o.init
+      no_log: true
 
-- name: Drop the B2 secret key from this run
-  ansible.builtin.set_fact:
-    _o_secret_read: {}
-  no_log: true
+    - name: "Write S3 endpoint {{ _o.endpoint_id }}"
+      ansible.builtin.include_tasks: offsite_endpoint_write.yml
+      vars:
+        _ep: "{{ _o }}"
+        _ep_mode: "{{ 'rotate' if _o_ep else 'create' }}"
+        _ep_secret: "{{ _o_secret_read.secrets[0].value }}"
+      when: not _o_ep or _o_rotate
+      no_log: true
+  always:
+    - name: Drop the B2 secret key from this run
+      ansible.builtin.set_fact:
+        _o_secret_read: {}
+      no_log: true
 
-- name: "Ensure cache directory {{ _o.cache_path }}"
-  ansible.builtin.file:
-    path: "{{ _o.cache_path }}"
-    state: directory
-    owner: backup
-    group: backup
-    mode: '0750'
-
-# A store another PBS still marks in use fails here; taking it over is an operator step.
-- name: "Create S3 datastore {{ _o.datastore }}"
-  ansible.builtin.command:
-    argv: >-
-      {{ ['proxmox-backup-manager', 'datastore', 'create', _o.datastore, _o.cache_path,
-          '--backend', 'type=s3,client=' ~ _o.endpoint_id ~ ',bucket=' ~ _o.bucket]
-         + ([] if _o.init else ['--reuse-datastore', 'true'])
-         + ['--gc-schedule', _o.gc_schedule, '--notification-mode', 'notification-system'] }}
-  when: not _o_ds
-  changed_when: true
-
-- name: "Read datastore {{ _o.datastore }}"
-  ansible.builtin.command: proxmox-backup-manager datastore show {{ _o.datastore }} --output-format json
-  register: _o_show
-  changed_when: false
-
-- name: "Converge GC schedule and notification mode of {{ _o.datastore }}"
-  ansible.builtin.command:
-    argv:
-      - proxmox-backup-manager
-      - datastore
-      - update
-      - "{{ _o.datastore }}"
-      - --gc-schedule
-      - "{{ _o.gc_schedule }}"
-      - --notification-mode
-      - notification-system
-  vars:
-    _o_cfg: "{{ _o_show.stdout | from_json }}"
-  when: _o_cfg.get('gc-schedule') != _o.gc_schedule or _o_cfg.get('notification-mode', 'notification-system') != 'notification-system'
-  changed_when: true
+- name: "Converge the cache, datastore and GC of {{ _o.datastore }}"
+  ansible.builtin.include_tasks: offsite_datastore.yml
