@@ -1,7 +1,8 @@
 ---
-# make pbs-tenant-offsite TENANT=<t>: create or rotate one tenant's offsite S3 endpoint.
-# This is the only task file that opens the operator-workstation identity, and the fleet run never
-# includes it. In: pbs_offsite_tenant. Set PBS_OFFSITE_ROTATE=<endpoint_id> to rotate.
+# make pbs-tenant-offsite TENANT=<t>: create or rotate one tenant's offsite S3 endpoint and, when the
+# bucket prefix is adopted or started, its S3 datastore. This is the only task file that opens the
+# operator-workstation identity, and the fleet run never includes it.
+# In: pbs_offsite_tenant. Set PBS_OFFSITE_ROTATE=<endpoint_id> to rotate.
 - name: Read the tenant binding
   ansible.builtin.set_fact:
     _te_all: >-
@@ -16,40 +17,104 @@
     fail_msg: "Tenant {{ pbs_offsite_tenant }} has no pbs.offsite binding in tenants.yaml."
     quiet: true
 
-- name: Normalize the tenant endpoint binding
+- name: Normalize the tenant binding
   ansible.builtin.set_fact:
     _te: >-
       {%- set o = _te_all[pbs_offsite_tenant].pbs.offsite -%}
-      {{ {'endpoint_id': o.endpoint_id, 'endpoint_host': o.endpoint_host, 'region': o.region, 'bucket': o.bucket,
-          'access_key_id': o.access_key_id, 'path_style': o.path_style | default(none),
+      {{ {'scope': pbs_offsite_tenant, 'datastore': o.datastore, 'endpoint_id': o.endpoint_id, 'endpoint_host': o.endpoint_host,
+          'region': o.region, 'bucket': o.bucket, 'access_key_id': o.access_key_id,
+          'cache_path': o.cache_path | regex_replace('/+$', ''), 'gc_schedule': o.gc_schedule | default('daily'),
+          'init': o.init | default(false) | bool, 'path_style': o.path_style | default(none),
           'provider_quirks': o.provider_quirks | default(none)} }}
 
-- name: Read the live endpoints
-  ansible.builtin.command: proxmox-backup-manager s3 endpoint list --output-format json
-  register: _te_list
+- name: Check for the local fleet bindings
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/../group_vars/local/all.yml"
+  register: _te_local
+  delegate_to: localhost
+  become: false
+
+- name: Load the local fleet bindings (non-secret)
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../group_vars/local/all.yml"
+  when: _te_local.stat.exists
+
+- name: Read the live endpoints and datastores
+  ansible.builtin.command: "{{ item.cmd }}"
+  loop:
+    - {key: endpoints, cmd: proxmox-backup-manager s3 endpoint list --output-format json}
+    - {key: datastores, cmd: proxmox-backup-manager datastore list --output-format json}
+  loop_control:
+    label: "{{ item.key }}"
+  register: _te_reads
   changed_when: false
 
-- name: Read the live endpoint of the binding
+- name: Record the tenant endpoint and datastore state
   ansible.builtin.set_fact:
-    _te_ep: "{{ _te_list.stdout | from_json | selectattr('id', 'equalto', _te.endpoint_id) | first | default({}) }}"
+    _te_ep: "{{ _te_reads.results[0].stdout | from_json | selectattr('id', 'equalto', _te.endpoint_id) | first | default({}) }}"
+    _te_ds: "{{ _te_reads.results[1].stdout | from_json | selectattr('name', 'equalto', _te.datastore) | first | default({}) }}"
+    _te_dsb: >-
+      {%- set out = {} -%}
+      {%- for ds in _te_reads.results[1].stdout | from_json -%}
+      {%- set b = ds.get('backend') -%}
+      {%- set bd = {} -%}
+      {%- if b is string -%}
+      {%- for kv in b.split(',') -%}{%- set _ = bd.update({kv.split('=', 1)[0]: (kv.split('=', 1) + [''])[1]}) -%}{%- endfor -%}
+      {%- elif b is mapping -%}
+      {%- set bd = b -%}
+      {%- endif -%}
+      {%- set _ = out.update({ds.name: bd}) -%}
+      {%- endfor -%}
+      {{ out }}
     _te_rotate: "{{ lookup('ansible.builtin.env', 'PBS_OFFSITE_ROTATE') == _te.endpoint_id }}"
 
-- name: Reject an existing endpoint that does not match the binding
+- name: Reject an endpoint or datastore that is not exclusively this tenant's
   ansible.builtin.assert:
-    that:
-      - _te_ep.get('endpoint') == _te.endpoint_host
-      - _te_ep.get('region') == _te.region
-    fail_msg: "Endpoint {{ _te.endpoint_id }} exists with another host or region than the binding; refusing to touch it."
+    that: _te_problems | length == 0
+    fail_msg: "Tenant offsite check failed, nothing was changed or opened: {{ _te_problems | join(' | ') }}"
     quiet: true
-  when: _te_ep | length > 0
+  vars:
+    _te_problems: >-
+      {%- set p = [] -%}
+      {%- for f in (pbs_offsite | default([])) -%}
+      {%- if f.endpoint_id == _te.endpoint_id -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is also a fleet binding') -%}{%- endif -%}
+      {%- if (f.endpoint_host | lower) == (_te.endpoint_host | lower) and f.bucket == _te.bucket -%}{%- set _ = p.append('the bucket is also a fleet binding') -%}{%- endif -%}
+      {%- if f.datastore == _te.datastore -%}{%- set _ = p.append('datastore ' ~ _te.datastore ~ ' is also a fleet binding') -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for name, t in _te_all.items() -%}
+      {%- if name != pbs_offsite_tenant and t.pbs.offsite is defined and (t.pbs.offsite.endpoint_id == _te.endpoint_id or (t.pbs.offsite.bucket == _te.bucket and (t.pbs.offsite.endpoint_host | lower) == (_te.endpoint_host | lower))) -%}{%- set _ = p.append('endpoint or bucket is also tenant ' ~ name ~ "'s") -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for dname, bd in _te_dsb.items() -%}
+      {%- if bd.get('client') == _te.endpoint_id and dname != _te.datastore -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is used by live datastore ' ~ dname) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- if _te_ep | length > 0 and (_te_ep.get('endpoint') != _te.endpoint_host or _te_ep.get('region') != _te.region) -%}{%- set _ = p.append('live endpoint host or region differs from the binding') -%}{%- endif -%}
+      {%- if _te_ds | length > 0 -%}
+      {%- set bd = _te_dsb.get(_te.datastore, {}) -%}
+      {%- if bd.get('type') != 's3' or bd.get('client') != _te.endpoint_id or bd.get('bucket') != _te.bucket -%}{%- set _ = p.append('live datastore ' ~ _te.datastore ~ ' is not s3 client ' ~ _te.endpoint_id ~ ' bucket ' ~ _te.bucket) -%}{%- endif -%}
+      {%- endif -%}
+      {{ p }}
+
+- name: Check the cache path before a datastore is created
+  ansible.builtin.include_tasks: offsite_paths.yml
+  vars:
+    _pc_entries: "{{ [_te] }}"
+    _pc_tenants: "{{ _te_all }}"
+  when: _te_ds | length == 0
+
+- name: Reject a colliding cache path
+  ansible.builtin.assert:
+    that: _pc_problems | length == 0
+    fail_msg: "Tenant cache path check failed, nothing was changed: {{ _pc_problems | join(' | ') }}"
+    quiet: true
+  when: _te_ds | length == 0
 
 - name: Report that nothing is to do
   ansible.builtin.debug:
-    msg: "Endpoint {{ _te.endpoint_id }} exists; set PBS_OFFSITE_ROTATE={{ _te.endpoint_id }} to rotate its key."
-  when: _te_ep | length > 0 and not _te_rotate
+    msg: "Endpoint {{ _te.endpoint_id }} and datastore {{ _te.datastore }} exist; set PBS_OFFSITE_ROTATE={{ _te.endpoint_id }} to rotate the key."
+  when: _te_ep | length > 0 and _te_ds | length > 0 and not _te_rotate
 
-- name: Write the tenant endpoint
-  when: _te_ep | length == 0 or _te_rotate
+- name: Write the tenant endpoint and datastore
+  when: _te_ep | length == 0 or _te_rotate or (_te_ds | length == 0 and not _te.init)
   block:
     - name: Check the workstation identity file
       ansible.builtin.stat:
@@ -95,12 +160,21 @@
       check_mode: false
       no_log: true
 
+    - name: Require existing objects under the prefix of the tenant datastore
+      ansible.builtin.include_tasks: offsite_evidence.yml
+      vars:
+        _ev: "{{ _te }}"
+        _ev_secret: "{{ _te_secret.secrets[0].value }}"
+      when: _te_ds | length == 0 and not _te.init
+      no_log: true
+
     - name: Write the tenant endpoint
       ansible.builtin.include_tasks: offsite_endpoint_write.yml
       vars:
         _ep: "{{ _te }}"
         _ep_mode: "{{ 'rotate' if _te_ep | length > 0 else 'create' }}"
         _ep_secret: "{{ _te_secret.secrets[0].value }}"
+      when: _te_ep | length == 0 or _te_rotate
       no_log: true
   always:
     - name: Drop the identity and key from this run
@@ -109,3 +183,9 @@
         _te_login: {}
         _te_secret: {}
       no_log: true
+
+- name: Create the tenant datastore
+  ansible.builtin.include_tasks: offsite_datastore.yml
+  vars:
+    _o: "{{ _te }}"
+  when: _te_ds | length == 0
