@@ -453,8 +453,11 @@ groups:
           summary: "Ceph cluster NIC {{ $labels.device }} on {{ $labels.instance }} is dropping or erroring {{ $value | printf \"%.1f\" }} packets/s"
 
       # io_time is the fraction of the window the device had I/O in flight; whole disks only (not dm, rbd, zd or partitions).
+      # iSCSI LUNs are excluded: a network round trip per request keeps io_time near 100% at a trickle of throughput.
       - alert: HostDiskBusy
-        expr: rate(node_disk_io_time_seconds_total{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+"}[5m]) > 0.9
+        expr: |
+          rate(node_disk_io_time_seconds_total{device=~"nvme[0-9]+n[0-9]+|sd[a-z]+"}[5m]) > 0.9
+            unless on(instance, device) node_disk_info{path=~".*-iscsi-.*"}
         for: 15m
         labels:
           severity: warning
