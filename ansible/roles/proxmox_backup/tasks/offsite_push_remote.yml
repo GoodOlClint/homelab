@@ -1,0 +1,149 @@
+---
+# Plan step 5: the sync encryption key, the loopback token and the remote the push jobs use.
+# In: _off_push (normalized), _off_live (preflight reads). The token secret exists once, in
+# the generate output, and travels to the remote in an API body; it is never written elsewhere.
+- name: Set push facts
+  ansible.builtin.set_fact:
+    _p_user: "{{ _off_push.remote.auth_user }}"
+    _p_token: "{{ _off_push.remote.token_name }}"
+    _p_remote: "{{ _off_push.remote.name }}"
+    _p_stores: "{{ _off_push.jobs | map(attribute='store') | unique | list }}"
+    _p_token_exists: >-
+      {{ _off_live.tokens | map(attribute='tokenid') | map('regex_replace', '^.*!', '')
+         | select('equalto', _off_push.remote.token_name) | list | length > 0 }}
+    _p_remote_exists: "{{ _off_live.remotes | selectattr('name', 'equalto', _off_push.remote.name) | list | length > 0 }}"
+    _p_key_exists: "{{ _off_live.enckeys | selectattr('id', 'equalto', _off_push.key) | list | length > 0 }}"
+
+- name: "Import sync encryption key {{ _off_push.key }}"
+  ansible.builtin.include_tasks: offsite_api.yml
+  vars:
+    _api_method: POST
+    _api_path: /config/encryption-keys
+    _api_body:
+      id: "{{ _off_push.key }}"
+      key: "{{ secrets.pbs.pbs_b2_sync_encryption_key }}"
+  when: not _p_key_exists
+  no_log: true
+
+- name: Read the sync encryption keys back
+  ansible.builtin.include_tasks: offsite_api.yml
+  vars:
+    _api_method: GET
+    _api_path: /config/encryption-keys
+  when: not _p_key_exists
+
+- name: "Assert the fingerprint of {{ _off_push.key }}"
+  ansible.builtin.assert:
+    that: >-
+      (_p_keys | selectattr('id', 'equalto', _off_push.key) | map(attribute='fingerprint') | first | default('')
+       | lower | replace(':', '')) == (secrets.pbs.pbs_b2_sync_encryption_key_fingerprint | lower | replace(':', ''))
+    fail_msg: "Sync encryption key {{ _off_push.key }} on PBS does not carry the fingerprint recorded in /pbs."
+    quiet: true
+  vars:
+    _p_keys: "{{ _api_out.json.data if not _p_key_exists else _off_live.enckeys }}"
+
+- name: Fail when the push token exists but its remote does not
+  ansible.builtin.fail:
+    msg: >-
+      Token {{ _p_user }}!{{ _p_token }} exists but remote {{ _p_remote }} does not, so the token's secret is lost.
+      The role never deletes a token it did not mint this run: delete it
+      (proxmox-backup-manager user delete-token {{ _p_user }} {{ _p_token }}) and rerun.
+  when: _p_token_exists and not _p_remote_exists
+
+- name: Read the ACL list
+  ansible.builtin.command: proxmox-backup-manager acl list --output-format json
+  register: _p_acl_list
+  changed_when: false
+
+- name: Grant the push user DatastoreAdmin on the offsite stores it pushes to
+  ansible.builtin.command: >-
+    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}'
+  loop: "{{ _p_stores }}"
+  when: >-
+    (_p_acl_list.stdout | from_json) | selectattr('path', 'eq', '/datastore/' ~ item)
+    | selectattr('roleid', 'eq', 'DatastoreAdmin') | selectattr('ugid', 'eq', _p_user) | list | length == 0
+  changed_when: true
+
+- name: Mint the push token and hand it to the remote
+  when: not _p_token_exists
+  block:
+    - name: Generate the push token
+      ansible.builtin.command: proxmox-backup-manager user generate-token {{ _p_user }} {{ _p_token }}
+      register: _p_tok
+      changed_when: true
+      no_log: true
+
+    - name: Grant the new token DatastoreAdmin on the offsite stores
+      ansible.builtin.command: >-
+        proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}!{{ _p_token }}'
+      loop: "{{ _p_stores }}"
+      changed_when: true
+
+    - name: "Create remote {{ _p_remote }}"
+      ansible.builtin.include_tasks: offsite_api.yml
+      vars:
+        _api_method: POST
+        _api_path: /config/remote
+        _api_body: >-
+          {{ {'name': _p_remote, 'host': _off_push.remote.host, 'port': _off_push.remote.port | int,
+              'auth-id': _p_user ~ '!' ~ _p_token,
+              'password': _p_tok.stdout | regex_findall('"value"\s*:\s*"([^"]+)"') | first}
+             | combine({'fingerprint': _off_push.remote.fingerprint} if _off_push.remote.fingerprint is not none else {}) }}
+      when: not _p_remote_exists
+      no_log: true
+
+    - name: "Hand the new token to remote {{ _p_remote }}"
+      ansible.builtin.include_tasks: offsite_api.yml
+      vars:
+        _api_method: PUT
+        _api_path: "/config/remote/{{ _p_remote }}"
+        _api_body:
+          password: "{{ _p_tok.stdout | regex_findall('\"value\"\\s*:\\s*\"([^\"]+)\"') | first }}"
+      when: _p_remote_exists
+      no_log: true
+
+    - name: "Test the login of remote {{ _p_remote }} with the new token"
+      ansible.builtin.include_tasks: offsite_api.yml
+      vars:
+        _api_method: GET
+        _api_path: "/config/remote/{{ _p_remote }}/scan"
+  rescue:
+    - name: Delete the token minted this run
+      ansible.builtin.command: proxmox-backup-manager user delete-token {{ _p_user }} {{ _p_token }}
+      changed_when: true
+      failed_when: false
+
+    - name: Fail after the new push token could not reach the remote
+      ansible.builtin.fail:
+        msg: "The push token minted this run did not reach remote {{ _p_remote }} and was deleted; fix the cause and rerun."
+  always:
+    - name: Drop the token secret from this run
+      ansible.builtin.set_fact:
+        _p_tok: {}
+      no_log: true
+
+- name: Read the ACL list again
+  ansible.builtin.command: proxmox-backup-manager acl list --output-format json
+  register: _p_acl_list2
+  changed_when: false
+
+- name: Grant the push token DatastoreAdmin on the offsite stores
+  ansible.builtin.command: >-
+    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}!{{ _p_token }}'
+  loop: "{{ _p_stores }}"
+  when: >-
+    (_p_acl_list2.stdout | from_json) | selectattr('path', 'eq', '/datastore/' ~ item)
+    | selectattr('roleid', 'eq', 'DatastoreAdmin') | selectattr('ugid', 'eq', _p_user ~ '!' ~ _p_token) | list | length == 0
+  changed_when: true
+
+- name: "Test the login of remote {{ _p_remote }} before any push job is scheduled"
+  ansible.builtin.include_tasks: offsite_api.yml
+  vars:
+    _api_method: GET
+    _api_path: "/config/remote/{{ _p_remote }}/scan"
+
+- name: Assert every push destination is visible through the remote
+  ansible.builtin.assert:
+    that: _p_stores | difference(_api_out.json.data | map(attribute='store') | list) | length == 0
+    fail_msg: "Remote {{ _p_remote }} does not list every push destination store {{ _p_stores }}."
+    quiet: true

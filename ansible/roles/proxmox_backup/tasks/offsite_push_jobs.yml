@@ -1,0 +1,23 @@
+---
+# Plan step 6 for the fleet's namespace push jobs. Each sends one source namespace through the
+# loopback remote into an offsite store, encrypted-only; `remove-vanished false` is fixed policy.
+- name: "Converge push job {{ item.id }}"
+  ansible.builtin.include_tasks: offsite_job.yml
+  vars:
+    _job_cmd: sync-job
+    _job_id: "{{ item.id }}"
+    _job_live: "{{ _off_live.sync }}"
+    _job_create:
+      store: "{{ _off_push.source_store }}"
+      remote: "{{ _off_push.remote.name }}"
+      remote-store: "{{ item.store }}"
+      sync-direction: push
+      ns: "{{ item.ns }}"
+      remote-ns: "{{ item.remote_ns }}"
+    _job_want: >-
+      {{ {'max-depth': item.max_depth, 'encrypted-only': true, 'remove-vanished': false,
+          'active-encryption-key': _off_push.key, 'schedule': item.schedule}
+         | combine({'owner': _off_push.owner} if _off_push.owner is not none else {}) }}
+  loop: "{{ _off_push.jobs }}"
+  loop_control:
+    label: "{{ item.id }}"
