@@ -359,6 +359,11 @@ update-dns:
 backup-finalize:
 	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml ansible/playbooks/backup-finalize.yml $(BACKUP_FINALIZE_ARGS)
 
+.PHONY: pbs-tenant-offsite
+pbs-tenant-offsite:
+	@test -n "$(TENANT)" || { echo "usage: make pbs-tenant-offsite TENANT=<tenant> [PBS_OFFSITE_ROTATE=<endpoint_id>]"; exit 1; }
+	@$(ANSIBLE_PLAYBOOK) ansible/playbooks/pbs-tenant-offsite.yml -e pbs_offsite_tenant=$(TENANT)
+
 expand-disk:
 	@$(ANSIBLE_PLAYBOOK) ansible/playbooks/expand-disk.yml
 

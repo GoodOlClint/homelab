@@ -1,0 +1,21 @@
+---
+# Create or rotate one tenant's offsite S3 endpoint on PBS (ADR 0073).
+# Run on its own: make pbs-tenant-offsite TENANT=<t> [PBS_OFFSITE_ROTATE=<endpoint_id>]
+# It opens the tenant's workstation identity, so it never imports the fleet secrets loader and
+# the fleet run never includes it.
+- name: Write a tenant's offsite S3 endpoint
+  hosts: proxmox-backup
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Require a tenant
+      ansible.builtin.assert:
+        that: pbs_offsite_tenant is defined and pbs_offsite_tenant | length > 0
+        fail_msg: "Pass -e pbs_offsite_tenant=<tenant> (make pbs-tenant-offsite TENANT=<tenant>)."
+        quiet: true
+
+    - name: Converge the tenant endpoint
+      ansible.builtin.include_role:
+        name: proxmox_backup
+        tasks_from: offsite_tenant_endpoint.yml

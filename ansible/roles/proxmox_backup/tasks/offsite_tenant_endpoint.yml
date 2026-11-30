@@ -1,0 +1,111 @@
+---
+# make pbs-tenant-offsite TENANT=<t>: create or rotate one tenant's offsite S3 endpoint.
+# This is the only task file that opens the operator-workstation identity, and the fleet run never
+# includes it. In: pbs_offsite_tenant. Set PBS_OFFSITE_ROTATE=<endpoint_id> to rotate.
+- name: Read the tenant binding
+  ansible.builtin.set_fact:
+    _te_all: >-
+      {%- set f = playbook_dir ~ '/../../network-data/local/tenants.yaml' -%}
+      {{ (lookup('ansible.builtin.file', f) | from_yaml)['tenants'] }}
+
+- name: Require the tenant and its offsite binding
+  ansible.builtin.assert:
+    that:
+      - pbs_offsite_tenant in _te_all
+      - _te_all[pbs_offsite_tenant].pbs.offsite is defined
+    fail_msg: "Tenant {{ pbs_offsite_tenant }} has no pbs.offsite binding in tenants.yaml."
+    quiet: true
+
+- name: Normalize the tenant endpoint binding
+  ansible.builtin.set_fact:
+    _te: >-
+      {%- set o = _te_all[pbs_offsite_tenant].pbs.offsite -%}
+      {{ {'endpoint_id': o.endpoint_id, 'endpoint_host': o.endpoint_host, 'region': o.region, 'bucket': o.bucket,
+          'access_key_id': o.access_key_id, 'path_style': o.path_style | default(none),
+          'provider_quirks': o.provider_quirks | default(none)} }}
+
+- name: Read the live endpoints
+  ansible.builtin.command: proxmox-backup-manager s3 endpoint list --output-format json
+  register: _te_list
+  changed_when: false
+
+- name: Read the live endpoint of the binding
+  ansible.builtin.set_fact:
+    _te_ep: "{{ _te_list.stdout | from_json | selectattr('id', 'equalto', _te.endpoint_id) | first | default({}) }}"
+    _te_rotate: "{{ lookup('ansible.builtin.env', 'PBS_OFFSITE_ROTATE') == _te.endpoint_id }}"
+
+- name: Reject an existing endpoint that does not match the binding
+  ansible.builtin.assert:
+    that:
+      - _te_ep.get('endpoint') == _te.endpoint_host
+      - _te_ep.get('region') == _te.region
+    fail_msg: "Endpoint {{ _te.endpoint_id }} exists with another host or region than the binding; refusing to touch it."
+    quiet: true
+  when: _te_ep | length > 0
+
+- name: Report that nothing is to do
+  ansible.builtin.debug:
+    msg: "Endpoint {{ _te.endpoint_id }} exists; set PBS_OFFSITE_ROTATE={{ _te.endpoint_id }} to rotate its key."
+  when: _te_ep | length > 0 and not _te_rotate
+
+- name: Write the tenant endpoint
+  when: _te_ep | length == 0 or _te_rotate
+  block:
+    - name: Check the workstation identity file
+      ansible.builtin.stat:
+        path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.local/state/homelab-tenants/{{ pbs_offsite_tenant }}-workstation-identity.json"
+      delegate_to: localhost
+      become: false
+      register: _te_idfile
+
+    - name: Require the workstation identity file
+      ansible.builtin.assert:
+        that: _te_idfile.stat.exists
+        fail_msg: "{{ _te_idfile.stat.path }} is missing; this target runs on the operator's Mac."
+        quiet: true
+
+    - name: Parse the workstation identity
+      ansible.builtin.set_fact:
+        _te_id: "{{ lookup('ansible.builtin.file', _te_idfile.stat.path) | from_json }}"
+      no_log: true
+
+    - name: Log in to Infisical as the workstation identity
+      infisical.vault.login:
+        url: "{{ _te_id.url }}"
+        auth_method: universal_auth
+        universal_auth_client_id: "{{ _te_id.clientId }}"
+        universal_auth_client_secret: "{{ _te_id.clientSecret }}"
+      register: _te_login
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Read the tenant's B2 secret key from its admin project
+      infisical.vault.read_secrets:
+        url: "{{ _te_id.url }}"
+        auth_method: token_auth
+        token: "{{ _te_login.login_data.access_token }}"
+        project_id: "{{ _te_id.projects[pbs_offsite_tenant ~ '-admin'] }}"
+        env_slug: prod
+        path: /pbs
+        secret_name: b2_secret_key
+      register: _te_secret
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      no_log: true
+
+    - name: Write the tenant endpoint
+      ansible.builtin.include_tasks: offsite_endpoint_write.yml
+      vars:
+        _ep: "{{ _te }}"
+        _ep_mode: "{{ 'rotate' if _te_ep | length > 0 else 'create' }}"
+        _ep_secret: "{{ _te_secret.secrets[0].value }}"
+      no_log: true
+  always:
+    - name: Drop the identity and key from this run
+      ansible.builtin.set_fact:
+        _te_id: {}
+        _te_login: {}
+        _te_secret: {}
+      no_log: true
