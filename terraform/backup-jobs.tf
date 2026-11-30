@@ -54,10 +54,9 @@ resource "proxmox_backup_job" "tenants" {
   mode      = "snapshot"
   enabled   = true
   protected = false
+  # keep-all: the tenant PBS token cannot prune; the PBS-side prune job (proxmox_backup tenant.yml) owns retention.
   prune_backups = {
-    keep-daily   = "7"
-    keep-weekly  = "4"
-    keep-monthly = "3"
+    keep-all = "1"
   }
   repeat_missed    = true
   notes_template   = "{{guestname}} - IaC tenant backup job"
