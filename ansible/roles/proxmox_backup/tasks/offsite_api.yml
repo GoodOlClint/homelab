@@ -1,23 +1,33 @@
 ---
-# One PBS REST call on the PBS host's loopback, authenticated by a root@pam token that lives only
-# for this call. In: _api_method, _api_path, optional _api_body. Out: _api_out (no_log; read
-# `_api_out.json.data`). The proxmox-backup-manager CLI takes secrets only as arguments, which
-# show in the process list; a JSON body does not.
+# One PBS REST call on the PBS host's loopback, authenticated by a root@pam token that this call
+# alone creates, names uniquely, expires within 15 minutes and deletes. In: _api_method, _api_path,
+# optional _api_body and _api_role (default Admin for writes, Audit for GET). Out: _api_out
+# (no_log; read `_api_out.json.data`). The proxmox-backup-manager CLI takes secrets only as
+# arguments, which show in the process list; a JSON body does not. Cleanup failures fail the play.
+- name: Name this call's API token
+  ansible.builtin.set_fact:
+    _api_minted: false
+    _api_name: "ansible-api-{{ lookup('ansible.builtin.password', '/dev/null chars=ascii_lowercase,digits length=10') }}"
+    _api_expire: "{{ (now(utc=true).timestamp() | int) + 900 }}"
+
 - name: PBS API call under a short-lived token
   block:
-    - name: Remove a stale API token
-      ansible.builtin.command: proxmox-backup-manager user delete-token root@pam ansible-api
-      changed_when: false
-      failed_when: false
-
     - name: Generate the API token
-      ansible.builtin.command: proxmox-backup-manager user generate-token root@pam ansible-api
+      ansible.builtin.command:
+        argv: >-
+          {{ ['proxmox-backup-manager', 'user', 'generate-token', 'root@pam', _api_name, '--expire', _api_expire | string] }}
       register: _api_tok
       changed_when: false
       no_log: true
 
-    - name: Grant the API token Admin
-      ansible.builtin.command: proxmox-backup-manager acl update / Admin --auth-id 'root@pam!ansible-api'
+    - name: Note that this call minted a token
+      ansible.builtin.set_fact:
+        _api_minted: true
+
+    - name: Grant the API token its role
+      ansible.builtin.command: >-
+        proxmox-backup-manager acl update / {{ _api_role | default('Audit' if _api_method == 'GET' else 'Admin') }}
+        --auth-id 'root@pam!{{ _api_name }}'
       changed_when: false
 
     - name: Call the PBS API
@@ -25,7 +35,7 @@
         url: "https://localhost:8007/api2/json{{ _api_path }}"
         method: "{{ _api_method }}"
         headers:
-          Authorization: "PBSAPIToken=root@pam!ansible-api:{{ _api_tok.stdout | regex_findall('\"value\"\\s*:\\s*\"([^\"]+)\"') | first }}"
+          Authorization: "PBSAPIToken=root@pam!{{ _api_name }}:{{ _api_tok.stdout | regex_findall('\"value\"\\s*:\\s*\"([^\"]+)\"') | first }}"
         body_format: "{{ 'json' if _api_body is defined else omit }}"
         body: "{{ _api_body | default(omit) }}"
         validate_certs: false
@@ -33,12 +43,13 @@
       register: _api_out
       no_log: true
   always:
-    - name: Drop the API token grant
-      ansible.builtin.command: proxmox-backup-manager acl update / Admin --auth-id 'root@pam!ansible-api' --delete true
+    - name: Delete this call's API token
+      ansible.builtin.command: proxmox-backup-manager user delete-token root@pam {{ _api_name }}
       changed_when: false
-      failed_when: false
+      when: _api_minted | bool
 
-    - name: Delete the API token
-      ansible.builtin.command: proxmox-backup-manager user delete-token root@pam ansible-api
-      changed_when: false
-      failed_when: false
+    - name: Drop the API token and request secrets from this run
+      ansible.builtin.set_fact:
+        _api_tok: {}
+        _api_out: "{{ {'json': (_api_out.json | default({}))} }}"
+      no_log: true
