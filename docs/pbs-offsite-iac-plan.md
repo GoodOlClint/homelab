@@ -1,0 +1,90 @@
+# PBS offsite IaC change plan
+
+Status: approved by the operator 2026-11-30, after the Codex design review the same day. Decision record: [ADR 0073](decisions/0073-pbs-offsite-datastores-and-their-jobs-are-converged-by-the-proxmox-backup-role-and-a-tenant-s-b2-key-lives-in-the-tenant-s-admin-project.md).
+
+## Goal
+
+Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged from gitignored bindings, so a rebuilt PBS reopens the surviving buckets and resumes every job, and a tenant can restore from its bucket with its own admin project alone.
+
+## Current state (read from PBS 2026-11-30)
+
+- Two S3 endpoints (fleet, tenant), two S3 datastores, both hand-made. Datastores carry a daily GC (garbage collection) schedule and the `notification-system` mode; caches sit on the 20 GB root disk (issue #71).
+- Fleet: one pull job and one prune job with generated IDs; push jobs `b2-ns-databases`, `b2-ns-services`, `b2-ns-plex` with the on-the-fly key `Backblaze`, through a loopback remote and a token, unscheduled.
+- Tenant: one pull job and one prune job with generated IDs. Its exact settings are recorded in the tenant's private recovery record, not here (ADR 0067).
+- Verify jobs: only the fleet's local datastore. None on the tenant's local datastore or on either B2 datastore.
+- Role: `tasks/main.yml` creates the fleet datastore, ACLs, verify and prune jobs; `tasks/tenant.yml` the tenant datastore, user, token handoff, ACLs and prune job. Neither touches S3 or sync jobs.
+
+## CLI facts (read on PBS 2026-11-30)
+
+- `datastore create` takes `--backend`, `--reuse-datastore` and `--overwrite-in-use` (S3 only). PBS uses the datastore name as the object prefix in the bucket.
+- `s3 endpoint update` takes `--endpoint`, `--region`, `--path-style`, `--provider-quirks`, `--access-key`, `--secret-key`, `--use-node-proxy`.
+- `sync-job list` defaults to pull jobs; `--sync-direction all` lists both.
+- `remote create` takes the token secret as a `--password` argument, which shows in the process list; secret-bearing writes therefore go through the PBS API with a JSON body.
+
+## Design
+
+### Bindings (gitignored)
+
+- Fleet: `pbs_offsite` in `ansible/group_vars/local/all.yml`, one entry per B2 datastore: `datastore` (exact name = bucket prefix), `endpoint_id`, `endpoint_host`, `region`, `bucket`, `access_key_id`, `cache_path`, `gc_schedule`, `pull` (`id`, `source`, `owner`, `max_depth`), `prune` (`id`, keep values, schedule), `verify` (`id`, schedule, default monthly), `init` (default false).
+- Fleet push: `pbs_offsite_push`: the key name and fingerprint, and `{id, ns, store, schedule}` per job.
+- Tenant: `tenants.<t>.pbs.offsite` in `tenants.yaml`, same fields; `pull.source` must be the tenant's own datastore.
+- Fixed policy, not bindings: `encrypted-only true` and `remove-vanished false` on every offsite sync job.
+
+### Secrets
+
+- Fleet B2 key: a new folder `/pbs-offsite` (`b2_<datastore>_secret_key`), deliberately **not** in the `infisical_login.yml` loader loop, read by name only when the endpoint is created or rotated. Never in `secrets`.
+- Sync encryption key `Backblaze`: already in `/pbs` (`pbs_b2_sync_encryption_key` + fingerprint). The role imports it under its name when PBS lacks it and asserts the fingerprint either way.
+- Tenant B2 key: the tenant admin project. The **fleet run never opens the workstation identity.** A separate target, `make pbs-tenant-offsite TENANT=<t>`, run on its own, logs in with the workstation identity, reads the one key and writes it to PBS through the API. The fleet run only checks that the endpoint exists and fails with that command if it does not.
+- Every secret-bearing write (endpoint create/rotate, remote create) is a PBS API call from localhost with a JSON body and `no_log`, never a command-line argument.
+
+### Order of operations (new `tasks/offsite.yml`)
+
+1. **Preflight, all bindings, before any write.** No two entries share a datastore, cache path or job ID; no cache path inside, or containing, another store's path or cache; each tenant pull's source is that tenant's datastore. Every existing endpoint, datastore and job named in a binding matches it: endpoint host, region and bucket; the datastore's backend (client, bucket) and name; each job's type, direction, source, destination, namespace, owner, `encrypted-only` and `remove-vanished`. Any mismatch fails the play with no change.
+2. **Adoption evidence.** For a datastore not yet on PBS: unless `init: true`, the bucket must already hold the `<datastore>/` prefix, or the play fails. `init: true` is the only way to start an empty store. The role never passes `--overwrite-in-use`.
+3. Endpoint: create (with the secret) if absent; otherwise only the non-secret fields that the preflight proved belong to it. Rotation (`PBS_OFFSITE_ROTATE=<endpoint_id>`) sets the new access key ID and secret together, then lists the bucket before reporting success.
+4. Cache directory (owner `backup`, `0750`); datastore create with `--reuse-datastore true` when adopting; GC schedule and notification mode converged.
+5. Sync encryption key import and fingerprint check; then the loopback token and remote, each checked on its own: a missing token with a present remote, or the reverse, are both handled; a newly minted token that fails to reach the remote is deleted in a rescue, and a token that existed before the run is never deleted. The remote's login is tested before any push job is scheduled.
+6. Jobs: create if absent, update only after step 1 proved identity. Pull, prune, verify per store; `b2-ns-<ns>` push jobs; the tenant's local datastore gets `verify-<datastore>` weekly (in `tenant.yml`).
+
+## Cutover (live adoption)
+
+1. **Record the old jobs privately:** fleet in a gitignored file, tenant in its private recovery record.
+2. **Run once with the new jobs unscheduled** (bindings with `schedule: null`). Expected changes: new named jobs only; endpoints, datastores, remote, key unchanged. Second run: zero changes.
+3. **Read each new prune job's dry-run** (`prune --dry-run` per group, or the GUI preview) and confirm it keeps what the old job keeps.
+4. **Swap schedules with no job running:** clear the old jobs' schedules, set the new ones. The old jobs stay, disabled.
+5. **After two clean nights** (every named job TASK OK, offsite snapshot counts as expected), the operator deletes the old jobs.
+6. Tenant: the operator stores the key in the tenant admin project, runs `make pbs-tenant-offsite TENANT=<t>` (a no-op on the endpoint, which already exists), then the same steps 2–5.
+
+## Test bar (scratch bucket and scratch PBS before any live step)
+
+- **Fresh-server recovery:** a scratch bucket written by the current PBS (one encrypted pull snapshot and one namespace push); a fresh scratch PBS VM gets the bindings and keys; the old PBS is stopped without removing the store, so its in-use marker stays. The role refuses to adopt the in-use store; the operator takes it over by hand (`--overwrite-in-use`, runbook step) with the old writer fenced; the role then converges; a known file from the pull and one from the push both restore and decrypt.
+- **Collision:** a prune job ID that already targets another scratch store fails the preflight and changes nothing on either store.
+- **Partial token state:** a failure injected after minting the token leaves no stranded token, and a retry succeeds without deleting a token that worked before.
+- **Rotation:** a new B2 key (ID and secret) rotated in; the bucket lists afterwards; the old key is revoked only after.
+- **Secret scope:** with a sentinel key in `/pbs-offsite`, an unrelated fleet play and a no-change PBS run both skip the read and leave the value out of every fact (`hostvars` dump) and log.
+- Second run after each live step: zero changes; `security_guardrails.sh` clean.
+
+## Recovery runbook additions (issue #74)
+
+- Takeover of an in-use S3 store on a new PBS is an operator step: fence the old writer, then `--overwrite-in-use`.
+- The tenant's recovery record holds its datastore name (the bucket prefix), bucket, endpoint, access key ID, B2 key and encryption key; nothing else is needed to restore on any PBS.
+
+## Rollback
+
+Disable the new jobs' schedules first, then restore the old jobs' schedules from the private record, then remove the bindings. The role leaves objects it no longer has bindings for in place.
+
+## Review disposition (Codex, 2026-11-30, verdict needs-attention)
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| Rehearsal skips loss of the server with the in-use marker still set | high | Accepted: fresh-server takeover drill; takeover stays an operator step; datastore name in tenant recovery material |
+| Rebuilt PBS lacks the `Backblaze` key material | high | Accepted: role imports it from `/pbs` and checks the fingerprint; drill decrypts a pushed file |
+| Fleet run would open the tenant's admin identity | high | Accepted: separate `make pbs-tenant-offsite` target; the fleet run only checks the endpoint exists |
+| Fleet B2 key in `/pbs` loads into `secrets` on every run | high | Accepted: new `/pbs-offsite` folder outside the loader loop, read by name only on create/rotate; sentinel test |
+| Endpoint mutation before datastore ownership is proven; wrong name selects a new prefix | high | Accepted: preflight before any write; adoption needs the existing prefix unless `init: true` |
+| Matching job ID can apply retention to the wrong store; `remove-vanished` unchecked | high | Accepted: full job identity check before update; `encrypted-only` and `remove-vanished false` enforced; collision test |
+| Failed remote creation strands the one-time token; password argument exposes it | high | Accepted: independent checks, rescue deletes only a newly minted token, API body not argv; injected-failure test |
+| Cutover runs duplicate jobs and deletes the fallback too early | high | Accepted: stage unscheduled, swap schedules, delete old jobs after two clean nights; rollback disables new jobs first |
+| Rotation omits the new access key ID | medium | Accepted: ID and secret set together, verified by a bucket listing |
+| Rebuild drops the GC schedule | medium | Accepted: GC schedule and notification mode converged |
+| Public plan carried the tenant's live backup policy | medium | Accepted: tenant specifics moved to its private record |
