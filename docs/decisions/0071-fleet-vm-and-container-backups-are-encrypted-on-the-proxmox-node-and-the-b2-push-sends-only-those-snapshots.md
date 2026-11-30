@@ -14,6 +14,7 @@ The fleet's PBS datastore held unencrypted snapshots, and the B2 push encrypted 
 - The PVE storage `pbs` encrypts every backup on the node with a fleet key. The key is in Infisical `/pbs/pbs_encryption_key` with its fingerprint beside it, and on paper with the operator.
 - The B2 push of the datastore's root namespace (every PVE-made VM and container snapshot) is `encrypted-only`, with no on-the-fly key.
 - The namespaces written by `proxmox-backup-client` inside guests and pods (`databases`, `services`, `plex`, `worklab`) keep one push job each with on-the-fly encryption, until each client carries its own key. Then that job becomes `encrypted-only` too.
+- `worklab` is not pushed offsite at all (operator, 2026-11-30): its guests are lab scratch.
 - Remove-vanished stays off on every push job.
 
 ## Rejected alternatives
