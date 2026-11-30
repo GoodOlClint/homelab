@@ -21,7 +21,7 @@ locals {
 
   tenant_storage_acls = merge([
     for t, v in local.tenants : {
-      for s in distinct(concat(v.storages, [for l in try(v.iscsi_luns, []) : l.storage_id], [v.image_store.id])) :
+      for s in distinct(concat(v.storages, [for l in try(v.iscsi_luns, []) : l.storage_id], [v.image_store.id], ["${t}-pbs"])) :
       "${t}/${s}" => {
         tenant  = t
         storage = s
