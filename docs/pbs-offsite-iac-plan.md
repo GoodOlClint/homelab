@@ -28,7 +28,7 @@ Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged fro
 - Fleet: `pbs_offsite` in `ansible/group_vars/local/all.yml`, one entry per B2 datastore: `datastore` (exact name = bucket prefix), `endpoint_id`, `endpoint_host`, `region`, `bucket`, `access_key_id`, `cache_path`, `gc_schedule`, `pull` (`id`, `source`, `owner`, `max_depth`), `prune` (`id`, keep values, schedule), `verify` (`id`, schedule, default monthly), `init` (default false).
 - Fleet push: `pbs_offsite_push`: the key name and fingerprint, and `{id, ns, store, schedule}` per job.
 - Tenant: `tenants.<t>.pbs.offsite` in `tenants.yaml`, same fields; `pull.source` must be the tenant's own datastore.
-- Fixed policy, not bindings: `encrypted-only true` and `remove-vanished false` on every offsite sync job.
+- Fixed policy, not bindings: `remove-vanished false` on every offsite sync job; `encrypted-only true` on the pull jobs; `encrypted-only false` with `active-encryption-key` set to the bound key on the namespace push jobs, because the clients' snapshots are unencrypted at the source and are encrypted on the way out (ADR 0071; an `encrypted-only` push would skip them). The preflight enforces exactly that per direction and checks the key's fingerprint before any push job is written.
 
 ### Secrets
 

@@ -75,13 +75,16 @@ pbs_datastores:
 #       schedule: null                 # null or absent = unscheduled
 #     prune:
 #       id: prune-example-b2           # optional, default prune-<datastore>
-#       schedule: daily                # null = unscheduled; absent = daily
+#       schedule: daily                # null = job kept but disabled (PBS needs a schedule); absent = daily
 #       keep_last: 3                   # keep_hourly/daily/weekly/monthly/yearly likewise; 0 or absent = unset
 #       keep_daily: 7
 #     verify:
 #       id: verify-example-b2          # optional, default verify-<datastore>
 #       schedule: monthly              # null = unscheduled; absent = monthly
-# `encrypted-only true` and `remove-vanished false` are fixed on every offsite sync job.
+# prune.max_depth and verify.max_depth are optional (absent = whole store, no namespace filter).
+# Fixed on offsite sync jobs: `remove-vanished false`; pulls are `encrypted-only true`; pushes are
+# `encrypted-only false` with the push key as `active-encryption-key`.
+# A tenant entry needs its endpoint and datastore created first by `make pbs-tenant-offsite`.
 pbs_offsite: []
 
 # Namespace push jobs from a fleet datastore into offsite stores, through a loopback remote.

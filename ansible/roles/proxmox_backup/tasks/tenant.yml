@@ -252,10 +252,16 @@
   register: _t_verify_jobs
   changed_when: false
 
-- name: Reject a verify job of this name that targets another store
+- name: Reject a verify job of this name that is not the whole-store job of this datastore
   ansible.builtin.assert:
-    that: (_t_verify_jobs.stdout | from_json | selectattr('id', 'equalto', 'verify-' ~ _t_pbs.datastore) | map(attribute='store') | list | difference([_t_pbs.datastore])) | length == 0
-    fail_msg: "Verify job verify-{{ _t_pbs.datastore }} exists for another store; refusing to touch it."
+    that: >-
+      _t_verify_jobs.stdout | from_json | selectattr('id', 'equalto', 'verify-' ~ _t_pbs.datastore)
+      | rejectattr('store', 'equalto', _t_pbs.datastore) | list | length == 0
+      and _t_verify_jobs.stdout | from_json | selectattr('id', 'equalto', 'verify-' ~ _t_pbs.datastore)
+      | selectattr('ns', 'defined') | list | length == 0
+      and _t_verify_jobs.stdout | from_json | selectattr('id', 'equalto', 'verify-' ~ _t_pbs.datastore)
+      | selectattr('max-depth', 'defined') | list | length == 0
+    fail_msg: "Verify job verify-{{ _t_pbs.datastore }} exists with another store, namespace or depth; refusing to touch it."
     quiet: true
 
 - name: Converge the tenant weekly verify job

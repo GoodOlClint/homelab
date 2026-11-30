@@ -1,0 +1,58 @@
+---
+# Cache path collisions, on the PBS host's canonical paths. In: _pc_entries (entries with
+# datastore and cache_path), _pc_tenants (tenant bindings map). Out: _pc_problems. Every live
+# datastore path and cache, the fleet bindings and the tenant mountpoints are compared; only a
+# store's own cache is exempt.
+- name: Read the live datastores for the path check
+  ansible.builtin.command: proxmox-backup-manager datastore list --output-format json
+  register: _pc_live
+  changed_when: false
+
+- name: Collect the paths to canonicalize
+  ansible.builtin.set_fact:
+    _pc_in: >-
+      {%- set out = [] -%}
+      {%- for e in _pc_entries -%}
+      {%- set _ = out.append({'n': e.datastore, 'p': e.cache_path, 'off': true}) -%}
+      {%- endfor -%}
+      {%- for d in ((_pc_live.stdout | default('', true)) or '[]') | from_json -%}
+      {%- set _ = out.append({'n': d.name, 'p': d.path, 'off': false}) -%}
+      {%- endfor -%}
+      {%- for d in pbs_datastores -%}
+      {%- set _ = out.append({'n': d.name, 'p': d.path, 'off': false}) -%}
+      {%- endfor -%}
+      {%- if pbs_storage_backend == 'iscsi' -%}
+      {%- for t in _pc_tenants.values() -%}
+      {%- set _ = out.append({'n': t.pbs.datastore, 'p': t.pbs.mountpoint, 'off': false}) -%}
+      {%- set _ = out.append({'n': t.pbs.datastore, 'p': t.pbs.mountpoint ~ '/pbs-datastore', 'off': false}) -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ out }}
+
+- name: Canonicalize the paths on the PBS host
+  ansible.builtin.command:
+    argv: "{{ ['realpath', '-m', '--'] + (_pc_in | map(attribute='p') | list) }}"
+  register: _pc_real
+  changed_when: false
+
+- name: Find colliding paths
+  ansible.builtin.set_fact:
+    _pc_problems: >-
+      {%- set p = [] -%}
+      {%- set paths = [] -%}
+      {%- for i in range(_pc_in | length) -%}
+      {%- set _ = paths.append({'n': _pc_in[i].n, 'off': _pc_in[i].off, 'p': _pc_real.stdout_lines[i]}) -%}
+      {%- endfor -%}
+      {%- for e in _pc_entries -%}
+      {%- if not e.cache_path.startswith('/') -%}{%- set _ = p.append(e.datastore ~ ': cache path must be absolute') -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for i in range(paths | length) -%}
+      {%- for j in range(i + 1, paths | length) -%}
+      {%- set a = paths[i] -%}
+      {%- set b = paths[j] -%}
+      {%- if a.n != b.n and (a.off or b.off) and (a.p == b.p or a.p.startswith(b.p ~ '/') or b.p.startswith(a.p ~ '/')) -%}
+      {%- set _ = p.append(a.n ~ ' and ' ~ b.n ~ ': canonical paths equal or nest') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ p }}

@@ -135,6 +135,8 @@
 
 - ansible.builtin.import_tasks: acme.yml
 
+- ansible.builtin.import_tasks: offsite_preflight.yml
+
 # Storage Configuration - iSCSI
 - name: Install iSCSI initiator packages
   ansible.builtin.package:
@@ -745,6 +747,17 @@
   ansible.builtin.command: proxmox-backup-manager prune-job list --output-format json
   register: _pbs_prune_jobs
   changed_when: false
+
+- name: Reject a prune job of a fleet datastore's name that targets another store
+  ansible.builtin.assert:
+    that: >-
+      _pbs_prune_jobs.stdout | from_json | selectattr('id', 'equalto', 'prune-' ~ item.name)
+      | rejectattr('store', 'equalto', item.name) | list | length == 0
+    fail_msg: "Prune job prune-{{ item.name }} exists for another store; refusing to update its retention."
+    quiet: true
+  loop: "{{ pbs_datastores }}"
+  loop_control:
+    label: "{{ item.name }}"
 
 - name: Configure prune jobs
   ansible.builtin.command: >-
