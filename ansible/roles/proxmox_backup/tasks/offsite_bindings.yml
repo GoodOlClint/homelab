@@ -73,6 +73,8 @@
       {%- elif o.scope != 'fleet' and owner != o.scope ~ '-backup@pbs' and (owner in tenant_users or owner.endswith('@pbs')) -%}
       {%- set _ = m.append(o.datastore ~ ': pull.owner must be ' ~ o.scope ~ '-backup@pbs, one of its tokens, or an admin outside the pbs realm') -%}
       {%- endif -%}
+      {%- set rg = o.endpoint_host | regex_search('^s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$', '\\1') -%}
+      {%- if rg and rg | first != o.region -%}{%- set _ = m.append(o.datastore ~ ': region ' ~ o.region ~ ' does not match endpoint host ' ~ o.endpoint_host) -%}{%- endif -%}
       {%- set pr = o.prune | default({}) -%}
       {%- for k in ['last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'] -%}
       {%- set raw = pr['keep_' ~ k] | default(none) -%}
