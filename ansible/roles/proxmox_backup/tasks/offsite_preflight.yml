@@ -104,8 +104,9 @@
           {%- if sj.get('sync-direction', 'pull') != 'pull' or sj.get('store') != n or sj.get('remote-store') != o.pull.source or sj.get('remote')
                  or sj.get('ns') or sj.get('remote-ns') or sj.get('group-filter') or sj.get('associated-key')
                  or sj.get('owner') != o.pull.owner or (sj.get('max-depth') | string) != (o.pull.max_depth | string)
-                 or not (sj.get('encrypted-only', false) | bool) or (sj.get('remove-vanished', false) | bool) -%}
-          {%- set _ = p.append(o.pull.id ~ ': existing sync job is not the plain pull into ' ~ n ~ ' from ' ~ o.pull.source ~ ' (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished)') -%}
+                 or not (sj.get('encrypted-only', false) | bool) or (sj.get('remove-vanished', false) | bool)
+                 or (sj.get('verified-only', false) | bool) or sj.get('transfer-last') -%}
+          {%- set _ = p.append(o.pull.id ~ ': existing sync job is not the plain pull into ' ~ n ~ ' from ' ~ o.pull.source ~ ' (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, verified-only, transfer-last)') -%}
           {%- endif -%}
           {%- endif -%}
           {%- for kind, live in [['prune', _off_live.prune], ['verify', _off_live.verify]] -%}
@@ -118,6 +119,7 @@
           {%- set rem = _off_live.remotes | selectattr('name', 'equalto', pp.remote.name) | first | default(none) -%}
           {%- if rem is not none -%}
           {%- if rem.get('host') != pp.remote.host or (rem.get('port', 8007) | string) != (pp.remote.port | string) or rem.get('auth-id') != tok -%}{%- set _ = p.append('push: remote ' ~ pp.remote.name ~ ' host, port or auth-id differs from the binding') -%}{%- endif -%}
+          {%- if (rem.get('fingerprint') | default('', true) | lower | replace(':', '')) != (pp.remote.fingerprint | default('', true) | lower | replace(':', '')) -%}{%- set _ = p.append('push: remote ' ~ pp.remote.name ~ ' certificate fingerprint differs from the binding') -%}{%- endif -%}
           {%- endif -%}
           {%- set tok_exists = _off_live.tokens | map(attribute='tokenid') | map('regex_replace', '^.*!', '') | select('equalto', pp.remote.token_name) | list | length > 0 -%}
           {%- if tok_exists and rem is none -%}{%- set _ = p.append('push: token ' ~ tok ~ ' exists but remote ' ~ pp.remote.name ~ ' does not (its secret is lost; delete the token by hand)') -%}{%- endif -%}
@@ -130,8 +132,9 @@
                  or sj.get('ns') != j.ns or sj.get('remote-ns') != j.remote_ns or sj.get('group-filter') or sj.get('associated-key')
                  or (pp.owner is not none and sj.get('owner') != pp.owner) or (sj.get('max-depth') | string) != (j.max_depth | string)
                  or (sj.get('encrypted-only', false) | bool) or (sj.get('remove-vanished', false) | bool)
-                 or sj.get('active-encryption-key') != pp.key -%}
-          {%- set _ = p.append(j.id ~ ': existing sync job is not the push of ' ~ j.ns ~ ' to ' ~ j.store ~ ' with active key ' ~ pp.key ~ ' (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, active-encryption-key)') -%}
+                 or sj.get('active-encryption-key') != pp.key
+                 or (sj.get('verified-only', false) | bool) or sj.get('transfer-last') -%}
+          {%- set _ = p.append(j.id ~ ': existing sync job is not the push of ' ~ j.ns ~ ' to ' ~ j.store ~ ' with active key ' ~ pp.key ~ ' (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, active-encryption-key, verified-only, transfer-last)') -%}
           {%- endif -%}
           {%- endif -%}
           {%- endfor -%}
