@@ -46,6 +46,7 @@
       {%- for e in _pc_entries -%}
       {%- if not e.cache_path.startswith('/') -%}{%- set _ = p.append(e.datastore ~ ': cache path must be absolute') -%}{%- endif -%}
       {%- endfor -%}
+      {%- for q in paths if q.p == '/' -%}{%- set _ = p.append(q.n ~ ': the canonical path is the filesystem root') -%}{%- endfor -%}
       {%- for i in range(paths | length) -%}
       {%- for j in range(i + 1, paths | length) -%}
       {%- set a = paths[i] -%}

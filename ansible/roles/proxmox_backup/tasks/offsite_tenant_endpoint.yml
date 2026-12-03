@@ -3,30 +3,6 @@
 # bucket prefix is adopted or started, its S3 datastore. This is the only task file that opens the
 # operator-workstation identity, and the fleet run never includes it.
 # In: pbs_offsite_tenant. Set PBS_OFFSITE_ROTATE=<endpoint_id> to rotate.
-- name: Read the tenant binding
-  ansible.builtin.set_fact:
-    _te_all: >-
-      {%- set f = playbook_dir ~ '/../../network-data/local/tenants.yaml' -%}
-      {{ (lookup('ansible.builtin.file', f) | from_yaml)['tenants'] }}
-
-- name: Require the tenant and its offsite binding
-  ansible.builtin.assert:
-    that:
-      - pbs_offsite_tenant in _te_all
-      - _te_all[pbs_offsite_tenant].pbs.offsite is defined
-    fail_msg: "Tenant {{ pbs_offsite_tenant }} has no pbs.offsite binding in tenants.yaml."
-    quiet: true
-
-- name: Normalize the tenant binding
-  ansible.builtin.set_fact:
-    _te: >-
-      {%- set o = _te_all[pbs_offsite_tenant].pbs.offsite -%}
-      {{ {'scope': pbs_offsite_tenant, 'datastore': o.datastore, 'endpoint_id': o.endpoint_id, 'endpoint_host': o.endpoint_host,
-          'region': o.region, 'bucket': o.bucket, 'access_key_id': o.access_key_id,
-          'cache_path': o.cache_path | regex_replace('/+$', ''), 'gc_schedule': o.gc_schedule | default('daily'),
-          'init': o.init | default(false) | bool, 'path_style': o.path_style | default(none),
-          'provider_quirks': o.provider_quirks | default(none)} }}
-
 - name: Check for the local fleet bindings
   ansible.builtin.stat:
     path: "{{ playbook_dir }}/../group_vars/local/all.yml"
@@ -38,6 +14,24 @@
   ansible.builtin.include_vars:
     file: "{{ playbook_dir }}/../group_vars/local/all.yml"
   when: _te_local.stat.exists
+
+- name: Normalize the fleet and tenant offsite bindings
+  ansible.builtin.include_tasks: offsite_bindings.yml
+  vars:
+    _off_standalone: true
+
+- name: Require the tenant and its offsite binding
+  ansible.builtin.assert:
+    that: _off_entries | selectattr('scope', 'equalto', pbs_offsite_tenant) | list | length == 1
+    fail_msg: "Tenant {{ pbs_offsite_tenant }} has no pbs.offsite binding in tenants.yaml."
+    quiet: true
+
+- name: Check the bindings against each other and the local stores
+  ansible.builtin.include_tasks: offsite_binding_checks.yml
+
+- name: Select the tenant binding
+  ansible.builtin.set_fact:
+    _te: "{{ _off_entries | selectattr('scope', 'equalto', pbs_offsite_tenant) | first }}"
 
 - name: Read the live endpoints and datastores
   ansible.builtin.command: "{{ item.cmd }}"
@@ -68,7 +62,7 @@
       {{ out }}
     _te_rotate: "{{ lookup('ansible.builtin.env', 'PBS_OFFSITE_ROTATE') == _te.endpoint_id }}"
 
-- name: Reject an endpoint or datastore that is not exclusively this tenant's
+- name: Reject a live endpoint or datastore that is not exclusively this tenant's
   ansible.builtin.assert:
     that: _te_problems | length == 0
     fail_msg: "Tenant offsite check failed, nothing was changed or opened: {{ _te_problems | join(' | ') }}"
@@ -76,14 +70,6 @@
   vars:
     _te_problems: >-
       {%- set p = [] -%}
-      {%- for f in (pbs_offsite | default([])) -%}
-      {%- if f.endpoint_id == _te.endpoint_id -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is also a fleet binding') -%}{%- endif -%}
-      {%- if (f.endpoint_host | lower) == (_te.endpoint_host | lower) and f.bucket == _te.bucket -%}{%- set _ = p.append('the bucket is also a fleet binding') -%}{%- endif -%}
-      {%- if f.datastore == _te.datastore -%}{%- set _ = p.append('datastore ' ~ _te.datastore ~ ' is also a fleet binding') -%}{%- endif -%}
-      {%- endfor -%}
-      {%- for name, t in _te_all.items() -%}
-      {%- if name != pbs_offsite_tenant and t.pbs.offsite is defined and (t.pbs.offsite.endpoint_id == _te.endpoint_id or (t.pbs.offsite.bucket == _te.bucket and (t.pbs.offsite.endpoint_host | lower) == (_te.endpoint_host | lower))) -%}{%- set _ = p.append('endpoint or bucket is also tenant ' ~ name ~ "'s") -%}{%- endif -%}
-      {%- endfor -%}
       {%- for dname, bd in _te_dsb.items() -%}
       {%- if bd.get('client') == _te.endpoint_id and dname != _te.datastore -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is used by live datastore ' ~ dname) -%}{%- endif -%}
       {%- endfor -%}
@@ -93,20 +79,6 @@
       {%- if bd.get('type') != 's3' or bd.get('client') != _te.endpoint_id or bd.get('bucket') != _te.bucket -%}{%- set _ = p.append('live datastore ' ~ _te.datastore ~ ' is not s3 client ' ~ _te.endpoint_id ~ ' bucket ' ~ _te.bucket) -%}{%- endif -%}
       {%- endif -%}
       {{ p }}
-
-- name: Check the cache path before a datastore is created
-  ansible.builtin.include_tasks: offsite_paths.yml
-  vars:
-    _pc_entries: "{{ [_te] }}"
-    _pc_tenants: "{{ _te_all }}"
-  when: _te_ds | length == 0
-
-- name: Reject a colliding cache path
-  ansible.builtin.assert:
-    that: _pc_problems | length == 0
-    fail_msg: "Tenant cache path check failed, nothing was changed: {{ _pc_problems | join(' | ') }}"
-    quiet: true
-  when: _te_ds | length == 0
 
 - name: Report that nothing is to do
   ansible.builtin.debug:

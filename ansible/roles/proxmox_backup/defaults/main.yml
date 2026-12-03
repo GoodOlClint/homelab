@@ -70,13 +70,13 @@ pbs_datastores:
 #     pull:                            # fleet: source is a fleet datastore; tenant: its own datastore
 #       id: pull-example-b2            # optional, default pull-<datastore>
 #       source: synology
-#       owner: backup@pbs
-#       max_depth: null                # optional
+#       owner: backup@pbs              # fleet: not a tenant's <tenant>-backup@pbs; tenant: its own <tenant>-backup@pbs or a token of it
+#       max_depth: 0                   # fleet: 0 or absent (root namespace only; child namespaces go through the push jobs); tenant: optional, absent = full depth
 #       schedule: null                 # null or absent = unscheduled
 #     prune:
 #       id: prune-example-b2           # optional, default prune-<datastore>
 #       schedule: daily                # null = job kept but disabled (PBS needs a schedule); absent = daily
-#       keep_last: 3                   # keep_hourly/daily/weekly/monthly/yearly likewise; 0 or absent = unset
+#       keep_last: 3                   # keep_hourly/daily/weekly/monthly/yearly likewise; 0, null or absent = unset, anything but a whole number fails
 #       keep_daily: 7
 #     verify:
 #       id: verify-example-b2          # optional, default verify-<datastore>

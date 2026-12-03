@@ -1,0 +1,53 @@
+---
+# The offsite checks that need only the bindings and the local stores, shared by the fleet preflight
+# and `make pbs-tenant-offsite` so neither can create what the other would reject (ADR 0073).
+# In: _off_entries, _off_push, _off_tenants. Reads only the PBS datastore list and canonical paths.
+- name: Check cache paths on the PBS host
+  ansible.builtin.include_tasks: offsite_paths.yml
+  vars:
+    _pc_entries: "{{ _off_entries }}"
+    _pc_tenants: "{{ _off_tenants }}"
+
+- name: Reject offsite bindings that collide with each other or with local stores
+  ansible.builtin.assert:
+    that: _bc_problems | length == 0
+    fail_msg: "Offsite binding check failed, nothing was changed: {{ _bc_problems | join(' | ') }}"
+    quiet: true
+  vars:
+    _bc_problems: >-
+      {%- set p = _pc_problems | list -%}
+      {%- set pp = _off_push -%}
+      {%- set fleet_ds = pbs_datastores | map(attribute='name') | list -%}
+      {%- set tenant_ds = _off_tenants.values() | map(attribute='pbs.datastore') | list -%}
+      {%- set ds_names = _off_entries | map(attribute='datastore') | list -%}
+      {%- set fleet_off = _off_entries | selectattr('scope', 'equalto', 'fleet') | map(attribute='datastore') | list -%}
+      {%- set ep_ids = _off_entries | map(attribute='endpoint_id') | list -%}
+      {%- set hosts_buckets = [] -%}
+      {%- for o in _off_entries -%}{%- set _ = hosts_buckets.append((o.endpoint_host | lower) ~ '/' ~ o.bucket) -%}{%- endfor -%}
+      {%- set sync_ids = (_off_entries | map(attribute='pull.id') | list) + (pp.jobs | default([]) | map(attribute='id') | list) -%}
+      {%- set prune_ids = _off_entries | map(attribute='prune.id') | list -%}
+      {%- set verify_ids = _off_entries | map(attribute='verify.id') | list -%}
+      {%- for pair in [['datastore', ds_names], ['endpoint', ep_ids], ['endpoint host and bucket', hosts_buckets], ['sync job id', sync_ids], ['prune job id', prune_ids], ['verify job id', verify_ids]] -%}
+      {%- if pair[1] | length != pair[1] | unique | list | length -%}{%- set _ = p.append('two bindings share a ' ~ pair[0]) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for d in ds_names -%}
+      {%- if d in fleet_ds or d in tenant_ds -%}{%- set _ = p.append(d ~ ': offsite datastore name equals a local datastore') -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for o in _off_entries -%}
+      {%- for kind in ['prune', 'verify'] -%}
+      {%- for ld in fleet_ds + tenant_ds -%}
+      {%- if o[kind].id == kind ~ '-' ~ ld -%}{%- set _ = p.append(o.datastore ~ ': ' ~ kind ~ ' job id ' ~ o[kind].id ~ ' is the local store ' ~ ld ~ "'s job") -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- for o in _off_entries -%}
+      {%- if o.scope == 'fleet' and o.pull.source not in fleet_ds -%}{%- set _ = p.append(o.datastore ~ ': pull source ' ~ o.pull.source ~ ' is not a fleet datastore') -%}{%- endif -%}
+      {%- if o.scope != 'fleet' and o.pull.source != o.tenant_datastore -%}{%- set _ = p.append(o.datastore ~ ': pull source must be the tenant\'s own datastore') -%}{%- endif -%}
+      {%- endfor -%}
+      {%- if pp | length > 0 -%}
+      {%- if pp.source_store not in fleet_ds -%}{%- set _ = p.append('push: source store ' ~ pp.source_store ~ ' is not a fleet datastore') -%}{%- endif -%}
+      {%- for j in pp.jobs -%}
+      {%- if j.store not in fleet_off -%}{%- set _ = p.append(j.id ~ ': push destination ' ~ j.store ~ ' is not a fleet offsite datastore binding') -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ p }}

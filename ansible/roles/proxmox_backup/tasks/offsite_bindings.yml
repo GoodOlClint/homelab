@@ -1,0 +1,160 @@
+---
+# Offsite (B2) bindings, ADR 0073: collects `pbs_offsite`, `pbs_offsite_push` and `tenants.<t>.pbs.offsite`,
+# rejects malformed ones and normalizes them. Out: _off_tenants, _off_entries, _off_push. Set _off_standalone
+# to read the tenant file regardless of the storage backend (make pbs-tenant-offsite).
+- name: Collect the offsite bindings
+  ansible.builtin.set_fact:
+    _off_tenants: >-
+      {%- set f = playbook_dir ~ '/../../network-data/local/tenants.yaml' -%}
+      {{ dict((lookup('ansible.builtin.file', f) | from_yaml)['tenants'].items()) if ((pbs_storage_backend == 'iscsi' or _off_standalone | default(false)) and lookup('ansible.builtin.fileglob', f)) else {} }}
+
+- name: Merge the fleet and tenant offsite bindings
+  ansible.builtin.set_fact:
+    _off_raw: >-
+      {%- set out = [] -%}
+      {%- for o in (pbs_offsite | default([])) -%}
+      {%- set _ = out.append(o | combine({'scope': 'fleet'})) -%}
+      {%- endfor -%}
+      {%- for name, t in _off_tenants.items() -%}
+      {%- if t.pbs.offsite is defined -%}
+      {%- set _ = out.append(t.pbs.offsite | combine({'scope': name, 'tenant_datastore': t.pbs.datastore})) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Reject incomplete offsite bindings
+  ansible.builtin.assert:
+    that: _off_missing | length == 0
+    fail_msg: "Offsite bindings lack required fields: {{ _off_missing }}"
+    quiet: true
+  vars:
+    _off_missing: >-
+      {%- set m = [] -%}
+      {%- for o in _off_raw -%}
+      {%- for k in ['datastore', 'endpoint_id', 'endpoint_host', 'region', 'bucket', 'access_key_id', 'cache_path'] -%}
+      {%- if o[k] is not defined or o[k] in [none, ''] -%}{%- set _ = m.append(o.scope ~ ': ' ~ k) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for k in ['source', 'owner'] -%}
+      {%- if (o.pull | default({}))[k] is not defined -%}{%- set _ = m.append(o.scope ~ ': pull.' ~ k) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- set pp = pbs_offsite_push | default({}) -%}
+      {%- if pp | length > 0 -%}
+      {%- if pp.key is not defined -%}{%- set _ = m.append('push: key') -%}{%- endif -%}
+      {%- if secrets is defined -%}
+      {%- if secrets.pbs.pbs_b2_sync_encryption_key is not defined -%}{%- set _ = m.append('/pbs pbs_b2_sync_encryption_key') -%}{%- endif -%}
+      {%- if secrets.pbs.pbs_b2_sync_encryption_key_fingerprint is not defined -%}{%- set _ = m.append('/pbs pbs_b2_sync_encryption_key_fingerprint') -%}{%- endif -%}
+      {%- endif -%}
+      {%- for j in pp.jobs | default([]) -%}
+      {%- for k in ['id', 'ns', 'store'] -%}
+      {%- if j[k] is not defined -%}{%- set _ = m.append('push job: ' ~ k) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ m }}
+
+- name: Reject invalid offsite bindings
+  ansible.builtin.assert:
+    that: _off_invalid | length == 0
+    fail_msg: "Invalid offsite bindings, nothing was changed: {{ _off_invalid | join(' | ') }}"
+    quiet: true
+  vars:
+    _off_invalid: >-
+      {%- set m = [] -%}
+      {%- set tenant_users = [] -%}
+      {%- for name in _off_tenants -%}{%- set _ = tenant_users.append(name ~ '-backup@pbs') -%}{%- endfor -%}
+      {%- if 'fleet' in _off_tenants and _off_tenants['fleet'].pbs.offsite is defined -%}
+      {%- set _ = m.append("a tenant must not be named 'fleet': that is the scope of the fleet bindings") -%}
+      {%- endif -%}
+      {%- for o in _off_raw -%}
+      {%- set owner = (o.pull.owner | string).split('!')[0] -%}
+      {%- if o.scope == 'fleet' and owner in tenant_users -%}
+      {%- set _ = m.append(o.datastore ~ ': pull.owner ' ~ o.pull.owner ~ ' is a tenant identity; a fleet pull must not run as one') -%}
+      {%- elif o.scope != 'fleet' and owner != o.scope ~ '-backup@pbs' -%}
+      {%- set _ = m.append(o.datastore ~ ': pull.owner must be ' ~ o.scope ~ '-backup@pbs or one of its tokens') -%}
+      {%- endif -%}
+      {%- set pr = o.prune | default({}) -%}
+      {%- for k in ['last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'] -%}
+      {%- set raw = pr['keep_' ~ k] | default(none) -%}
+      {%- if raw is not none and (raw | string) is not match('^[0-9]+$') -%}
+      {%- set _ = m.append(o.datastore ~ ': prune.keep_' ~ k ~ ' must be a whole number, 0 or absent to leave it unset, got ' ~ (raw | string)) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- if o.scope == 'fleet' and (o.pull.max_depth | default(none)) is not none and (o.pull.max_depth | string) != '0' -%}
+      {%- set _ = m.append(o.datastore ~ ': a fleet pull covers the root namespace only (pull.max_depth 0); child namespaces go through the push jobs') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- set pp = pbs_offsite_push | default({}) -%}
+      {%- if pp.owner | default(none) is not none and (pp.owner | string).split('!')[0] in tenant_users -%}
+      {%- set _ = m.append('push owner ' ~ pp.owner ~ ' is a tenant identity') -%}
+      {%- endif -%}
+      {{ m }}
+
+- name: Normalize the offsite bindings
+  ansible.builtin.set_fact:
+    _off_entries: >-
+      {%- set out = [] -%}
+      {%- for o in _off_raw -%}
+      {%- set p = o.pull -%}
+      {%- set pr = o.prune | default({}) -%}
+      {%- set v = o.verify | default({}) -%}
+      {%- set keep = {} -%}
+      {%- for k in ['last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'] -%}
+      {%- set n = (pr['keep_' ~ k] | default(0)) | int -%}
+      {%- set _ = keep.update({'keep-' ~ k: (n if n > 0 else none)}) -%}
+      {%- endfor -%}
+      {%- set _ = out.append({
+        'scope': o.scope,
+        'tenant_datastore': o.tenant_datastore | default(none),
+        'datastore': o.datastore,
+        'endpoint_id': o.endpoint_id,
+        'endpoint_host': o.endpoint_host,
+        'region': o.region,
+        'bucket': o.bucket,
+        'access_key_id': o.access_key_id,
+        'cache_path': o.cache_path | regex_replace('(?<=.)/+$', ''),
+        'gc_schedule': o.gc_schedule | default('daily'),
+        'init': o.init | default(false) | bool,
+        'path_style': o.path_style | default(none),
+        'provider_quirks': o.provider_quirks | default(none),
+        'pull': {
+          'id': p.id | default('pull-' ~ o.datastore),
+          'source': p.source,
+          'owner': p.owner,
+          'max_depth': 0 if o.scope == 'fleet' else p.max_depth | default(none),
+          'schedule': p.schedule if 'schedule' in p else none},
+        'prune': {
+          'id': pr.id | default('prune-' ~ o.datastore),
+          'schedule': pr.schedule if 'schedule' in pr else 'daily',
+          'max_depth': pr.max_depth | default(none),
+          'keep': keep},
+        'verify': {
+          'id': v.id | default('verify-' ~ o.datastore),
+          'schedule': v.schedule if 'schedule' in v else 'monthly',
+          'max_depth': v.max_depth | default(none)}
+      }) -%}
+      {%- endfor -%}
+      {{ out }}
+    _off_push: >-
+      {%- set pp = pbs_offsite_push | default({}) -%}
+      {%- set rm = pp.remote | default({}) -%}
+      {%- set jobs = [] -%}
+      {%- for j in pp.jobs | default([]) -%}
+      {%- set _ = jobs.append({
+        'id': j.id, 'ns': j.ns, 'store': j.store,
+        'remote_ns': j.remote_ns | default(j.ns),
+        'schedule': j.schedule if 'schedule' in j else none,
+        'max_depth': j.max_depth | default(none)}) -%}
+      {%- endfor -%}
+      {{ {} if pp | length == 0 else {
+        'key': pp.key,
+        'source_store': pp.source_store | default(pbs_datastores[0].name),
+        'owner': pp.owner | default(none),
+        'remote': {
+          'name': rm.name | default('b2-loopback'),
+          'host': rm.host | default(pbs_fqdn),
+          'port': rm.port | default(8007),
+          'fingerprint': rm.fingerprint | default(none),
+          'auth_user': rm.auth_user | default('backup@pbs'),
+          'token_name': rm.token_name | default('b2-push')},
+        'jobs': jobs} }}
