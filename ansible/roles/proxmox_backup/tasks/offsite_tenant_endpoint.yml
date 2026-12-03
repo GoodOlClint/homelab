@@ -75,7 +75,7 @@
       {%- for dname, bd in _te_dsb.items() -%}
       {%- if bd.get('client') == _te.endpoint_id and dname != _te.datastore -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is used by live datastore ' ~ dname) -%}{%- endif -%}
       {%- endfor -%}
-      {%- if _te_ep | length > 0 and (_te_ep.get('endpoint') != _te.endpoint_host or _te_ep.get('region') != _te.region) -%}{%- set _ = p.append('live endpoint host or region differs from the binding') -%}{%- endif -%}
+      {%- if _te_ep | length > 0 and (_te_ep.get('endpoint') != _te.endpoint_host or _te_ep.get('region') not in [none, _te.region]) -%}{%- set _ = p.append('live endpoint host or region differs from the binding') -%}{%- endif -%}
       {%- if _te_ds | length > 0 -%}
       {%- set bd = _te_dsb.get(_te.datastore, {}) -%}
       {%- if bd.get('type') != 's3' or bd.get('client') != _te.endpoint_id or bd.get('bucket') != _te.bucket -%}{%- set _ = p.append('live datastore ' ~ _te.datastore ~ ' is not s3 client ' ~ _te.endpoint_id ~ ' bucket ' ~ _te.bucket) -%}{%- endif -%}

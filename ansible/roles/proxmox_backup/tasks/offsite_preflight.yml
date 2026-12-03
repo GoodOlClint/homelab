@@ -89,7 +89,7 @@
           {%- endif -%}
           {%- if ep is not none -%}
           {%- if ep.get('endpoint') != o.endpoint_host -%}{%- set _ = p.append(n ~ ': endpoint ' ~ o.endpoint_id ~ ' host differs from the binding') -%}{%- endif -%}
-          {%- if ep.get('region') != o.region -%}{%- set _ = p.append(n ~ ': endpoint ' ~ o.endpoint_id ~ ' region differs from the binding') -%}{%- endif -%}
+          {%- if ep.get('region') not in [none, o.region] -%}{%- set _ = p.append(n ~ ': endpoint ' ~ o.endpoint_id ~ ' region differs from the binding') -%}{%- endif -%}
           {%- if o.path_style is not none and (ep.get('path-style', false) | bool) != (o.path_style | bool) -%}{%- set _ = p.append(n ~ ': endpoint path-style differs') -%}{%- endif -%}
           {%- if o.provider_quirks is not none and (ep.get('provider-quirks', []) | sort) != (o.provider_quirks | sort) -%}{%- set _ = p.append(n ~ ': endpoint provider-quirks differ') -%}{%- endif -%}
           {%- endif -%}
@@ -131,7 +131,7 @@
           {%- set sj = _off_live.sync | selectattr('id', 'equalto', j.id) | first | default(none) -%}
           {%- if sj is not none -%}
           {%- if sj.get('sync-direction') != 'push' or sj.get('store') != pp.source_store or sj.get('remote') != pp.remote.name or sj.get('remote-store') != j.store
-                 or sj.get('ns') != j.ns or sj.get('remote-ns') != j.remote_ns or sj.get('group-filter') or sj.get('associated-key')
+                 or sj.get('ns') != j.ns or sj.get('remote-ns') != j.remote_ns or sj.get('group-filter') or (sj.get('associated-key') or []) | reject('equalto', pp.key) | list
                  or (pp.owner is not none and sj.get('owner') != pp.owner) or (sj.get('max-depth') | string) != (j.max_depth | string)
                  or (sj.get('encrypted-only', false) | bool) or (sj.get('remove-vanished', false) | bool)
                  or sj.get('active-encryption-key') != pp.key

@@ -70,8 +70,8 @@
       {%- set owner = (o.pull.owner | string).split('!')[0] -%}
       {%- if o.scope == 'fleet' and owner in tenant_users -%}
       {%- set _ = m.append(o.datastore ~ ': pull.owner ' ~ o.pull.owner ~ ' is a tenant identity; a fleet pull must not run as one') -%}
-      {%- elif o.scope != 'fleet' and owner != o.scope ~ '-backup@pbs' -%}
-      {%- set _ = m.append(o.datastore ~ ': pull.owner must be ' ~ o.scope ~ '-backup@pbs or one of its tokens') -%}
+      {%- elif o.scope != 'fleet' and owner != o.scope ~ '-backup@pbs' and (owner in tenant_users or owner.endswith('@pbs')) -%}
+      {%- set _ = m.append(o.datastore ~ ': pull.owner must be ' ~ o.scope ~ '-backup@pbs, one of its tokens, or an admin outside the pbs realm') -%}
       {%- endif -%}
       {%- set pr = o.prune | default({}) -%}
       {%- for k in ['last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'] -%}
