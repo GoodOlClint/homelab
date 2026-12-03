@@ -17,4 +17,4 @@ collections:
     version: v0.3.1
 roles:
   - name: geerlingguy.docker
-    version: "8.0.0"
+    version: "8.0.1"
