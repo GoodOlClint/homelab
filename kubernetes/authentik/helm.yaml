@@ -19,7 +19,7 @@ spec:
     global:
       image:
         repository: ${REGISTRY}/ghcr.io/goauthentik/server
-        tag: "2026.8.0"
+        tag: "2026.8.7"
       envFrom: [{secretRef: {name: authentik-secrets}}]
       env:
         - {name: AUTHENTIK_BOOTSTRAP_EMAIL, value: "${ACME_EMAIL}"}
