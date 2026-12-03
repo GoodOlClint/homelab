@@ -275,6 +275,7 @@
     fstype: "{{ pbs_iscsi_filesystem }}"
     dev: "{{ iscsi_device_path.stdout }}"
     opts: -L pbs-datastore
+  register: iscsi_format
   when:
     - pbs_storage_backend == 'iscsi'
     - iscsi_formatted.rc != 0
@@ -306,7 +307,9 @@
   changed_when: false
   check_mode: false
   failed_when: iscsi_fs_uuid.stdout | trim | length == 0
-  when: pbs_storage_backend == 'iscsi'
+  when:
+    - pbs_storage_backend == 'iscsi'
+    - not (ansible_check_mode and iscsi_format is changed)
   tags:
     - proxmox_backup
     - pbs
@@ -323,7 +326,10 @@
     fstype: "{{ pbs_iscsi_filesystem }}"
     opts: _netdev,nofail,defaults
     state: mounted
-  when: pbs_storage_backend == 'iscsi'
+  register: iscsi_mount
+  when:
+    - pbs_storage_backend == 'iscsi'
+    - iscsi_fs_uuid is not skipped
   tags:
     - proxmox_backup
     - pbs
@@ -336,7 +342,9 @@
   register: iscsi_mounted_uuid
   changed_when: false
   check_mode: false
-  when: pbs_storage_backend == 'iscsi'
+  when:
+    - pbs_storage_backend == 'iscsi'
+    - not (ansible_check_mode and (iscsi_format is changed or iscsi_mount is changed))
   tags:
     - proxmox_backup
     - pbs
@@ -349,7 +357,9 @@
     that: iscsi_mounted_uuid.stdout | trim == iscsi_fs_uuid.stdout | trim
     fail_msg: "{{ pbs_iscsi_mount_path }} holds filesystem {{ iscsi_mounted_uuid.stdout | trim }}, not LUN {{ pbs_iscsi_lun }}'s {{ iscsi_fs_uuid.stdout | trim }}; refusing to open the datastore."
     quiet: true
-  when: pbs_storage_backend == 'iscsi'
+  when:
+    - pbs_storage_backend == 'iscsi'
+    - iscsi_mounted_uuid is not skipped
   tags:
     - proxmox_backup
     - pbs
@@ -475,6 +485,9 @@
   register: pbs_datastore_show
   changed_when: false
   check_mode: false
+  when: >-
+    not ansible_check_mode or
+    item.name in (((pbs_datastore_list.stdout | default('', true)) or '[]') | from_json | map(attribute='name') | list)
   tags:
     - proxmox_backup
     - pbs
@@ -487,7 +500,9 @@
   loop: "{{ pbs_datastore_show.results }}"
   loop_control:
     label: "{{ item.item.name }}"
-  when: (item.stdout | from_json).get('gc-schedule') != item.item.gc_schedule | default('daily')
+  when:
+    - item is not skipped
+    - (item.stdout | from_json).get('gc-schedule') != item.item.gc_schedule | default('daily')
   changed_when: true
   tags:
     - proxmox_backup
