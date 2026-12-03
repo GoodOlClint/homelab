@@ -380,11 +380,11 @@ spec:
       securityContext: {runAsUser: 2010, runAsGroup: 2000, fsGroup: 2000, fsGroupChangePolicy: OnRootMismatch}
       containers:
         - name: recyclarr
-          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:8
+          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:9
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: TZ, value: "${TZ}"}
-            - {name: CRON_SCHEDULE, value: "@daily"}
+            - {name: RECYCLARR_API_KEY, valueFrom: {secretKeyRef: {name: plex-services-secrets, key: RECYCLARR_API_KEY}}}
           volumeMounts:
             - {name: data, mountPath: /config, subPath: data}
             - {name: config, mountPath: /config/recyclarr.yml, subPath: recyclarr.yml}
