@@ -59,6 +59,16 @@
         "ghcr.io/goauthentik/server"
       ],
       "groupName": "authentik"
+    },
+    {
+      "description": "The ansible-galaxy manager passes the uptime_kuma collection's git URL to github-tags, which takes owner/repo.",
+      "matchDatasources": [
+        "github-tags"
+      ],
+      "matchPackageNames": [
+        "https://github.com/GoodOlClint/ansible-collection-uptime_kuma"
+      ],
+      "overridePackageName": "GoodOlClint/ansible-collection-uptime_kuma"
     }
   ],
   "flux": {
