@@ -1,9 +1,10 @@
 ---
 # ADR 0049: the internal authentik realm as a compose stack on a Proxmox LXC. Same hostname, database
 # and secret_key as the cluster realm it replaces, so no consumer changes. Image pins follow the
-# cluster deploy (kubernetes/authentik/deploy.sh CHART_VERSION, app.yaml postgres:17).
+# cluster chart (kubernetes/authentik/helm.yaml) and app.yaml postgres:17.
 authentik_base_dir: /opt/authentik
 authentik_host: "auth.{{ service_domain }}"
+# renovate: datasource=docker depName=ghcr.io/goauthentik/server
 authentik_version: "2026.8.0"
 authentik_image: "ghcr.io/goauthentik/server:{{ authentik_version }}"
 authentik_postgres_image: "postgres:17"
