@@ -143,6 +143,25 @@
     | selectattr('roleid', 'eq', 'DatastoreBackup') | selectattr('ugid', 'eq', _p_user ~ '!' ~ _p_token) | list | length == 0
   changed_when: true
 
+- name: Read the ACL list for the push identity check
+  ansible.builtin.command: proxmox-backup-manager acl list --output-format json
+  register: _p_acl_list3
+  changed_when: false
+  check_mode: false
+
+- name: Assert the push user and token hold no DatastoreAdmin on the offsite stores
+  ansible.builtin.assert:
+    that: _p_admin | length == 0
+    fail_msg: >-
+      The push identity can delete offsite backups: {{ _p_admin | map(attribute='ugid') | zip(_p_admin | map(attribute='path')) | map('join', ' on ') | join(', ') }}.
+      Remove each with: {% for a in _p_admin %}proxmox-backup-manager acl update {{ a.path }} DatastoreAdmin --auth-id '{{ a.ugid }}' --delete 1; {% endfor %}
+    quiet: true
+  vars:
+    _p_admin: >-
+      {{ (_p_acl_list3.stdout | from_json) | selectattr('roleid', 'eq', 'DatastoreAdmin')
+         | selectattr('ugid', 'in', [_p_user, _p_user ~ '!' ~ _p_token])
+         | selectattr('path', 'in', _p_stores | map('regex_replace', '^', '/datastore/') | list) | list }}
+
 - name: "Test the login of remote {{ _p_remote }} before any push job is scheduled"
   ansible.builtin.include_tasks: offsite_api.yml
   vars:
