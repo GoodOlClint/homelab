@@ -380,7 +380,7 @@ spec:
       securityContext: {runAsUser: 2010, runAsGroup: 2000, fsGroup: 2000, fsGroupChangePolicy: OnRootMismatch}
       containers:
         - name: recyclarr
-          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:8
+          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:9
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: TZ, value: "${TZ}"}
