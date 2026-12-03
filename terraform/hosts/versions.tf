@@ -7,7 +7,7 @@ terraform {
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
-      version = "~> 0.111" # host networking (network_linux_bond/bridge/vlan), Ceph, SDN, IAM
+      version = "~> 0.125" # host networking (network_linux_bond/bridge/vlan), Ceph, SDN, IAM
     }
   }
   required_version = ">= 1.5"
