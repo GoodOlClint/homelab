@@ -65,7 +65,7 @@ spec:
             periodSeconds: 60
             failureThreshold: 10
         - name: valheim-status
-          image: ${REGISTRY}/public.ecr.aws/docker/library/node:22-alpine
+          image: ${REGISTRY}/public.ecr.aws/docker/library/node:26-alpine
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: NAME, value: "Homelab Valheim HomeWorld"}
