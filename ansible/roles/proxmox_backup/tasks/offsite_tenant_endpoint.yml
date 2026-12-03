@@ -39,6 +39,7 @@
   loop:
     - {key: endpoints, cmd: proxmox-backup-manager s3 endpoint list --output-format json}
     - {key: datastores, cmd: proxmox-backup-manager datastore list --output-format json}
+    - {key: acl, cmd: proxmox-backup-manager acl list --output-format json}
   loop_control:
     label: "{{ item.key }}"
   register: _te_reads
@@ -72,6 +73,8 @@
   vars:
     _te_problems: >-
       {%- set p = [] -%}
+      {%- set own = (_te.pull.owner | string).split('!')[0] -%}
+      {%- if own != _te.scope ~ '-backup@pbs' and own != 'root@pam' and _te_reads.results[2].stdout | from_json | selectattr('roleid', 'equalto', 'Admin') | selectattr('path', 'equalto', '/') | selectattr('ugid', 'equalto', own) | list | length == 0 -%}{%- set _ = p.append('pull.owner ' ~ _te.pull.owner ~ ' is neither the tenant identity nor an Admin on /') -%}{%- endif -%}
       {%- for dname, bd in _te_dsb.items() -%}
       {%- if bd.get('client') == _te.endpoint_id and dname != _te.datastore -%}{%- set _ = p.append('endpoint ' ~ _te.endpoint_id ~ ' is used by live datastore ' ~ dname) -%}{%- endif -%}
       {%- endfor -%}

@@ -22,6 +22,7 @@
         - {key: prune, cmd: proxmox-backup-manager prune-job list --output-format json}
         - {key: verify, cmd: proxmox-backup-manager verify-job list --output-format json}
         - {key: remotes, cmd: proxmox-backup-manager remote list --output-format json}
+        - {key: acl, cmd: proxmox-backup-manager acl list --output-format json}
       loop_control:
         label: "{{ item.key }}"
       register: _off_reads
@@ -84,6 +85,8 @@
           {%- set ep = _off_live.endpoints | selectattr('id', 'equalto', o.endpoint_id) | first | default(none) -%}
           {%- set ds = _off_live.datastores | selectattr('name', 'equalto', n) | first | default(none) -%}
           {%- if o.scope != 'fleet' -%}
+          {%- set own = (o.pull.owner | string).split('!')[0] -%}
+          {%- if own != o.scope ~ '-backup@pbs' and own != 'root@pam' and _off_live.acl | selectattr('roleid', 'equalto', 'Admin') | selectattr('path', 'equalto', '/') | selectattr('ugid', 'equalto', own) | list | length == 0 -%}{%- set _ = p.append(n ~ ': pull.owner ' ~ o.pull.owner ~ ' is neither the tenant identity nor an Admin on /') -%}{%- endif -%}
           {%- if ep is none or ds is none -%}{%- set _ = p.append(n ~ ': tenant ' ~ o.scope ~ ' endpoint or datastore is missing; run make pbs-tenant-offsite TENANT=' ~ o.scope) -%}{%- endif -%}
           {%- if lookup('ansible.builtin.env', 'PBS_OFFSITE_ROTATE') == o.endpoint_id -%}{%- set _ = p.append(n ~ ': rotating a tenant endpoint is only done by make pbs-tenant-offsite TENANT=' ~ o.scope) -%}{%- endif -%}
           {%- endif -%}
