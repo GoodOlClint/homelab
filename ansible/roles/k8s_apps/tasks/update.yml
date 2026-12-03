@@ -1,6 +1,8 @@
 ---
 # Cluster half of `make update`: only :latest workloads carry imagePullPolicy Always, so recreating
-# their pods re-pulls through Zot, which re-checks the tag upstream. Pods are DELETED, never
+# their pods re-pulls through Zot. A workload is recreated only when a running pod's image digest differs
+# from the tag's digest in Zot, whose manifest HEAD syncs from upstream first; an unreadable digest
+# recreates it. Pods are DELETED, never
 # rollout-restarted — Flux strips the restart annotation at its next reconcile and the workload
 # bounces twice. Pinned chart images roll by bumping the chart (ADR 0016).
 - name: Workloads
@@ -19,7 +21,10 @@
       {%- if r.spec.template.spec.containers | map(attribute='image') | select('match', '.*:latest$') | list -%}
       {%- set sel = [] -%}
       {%- for k, v in r.spec.selector.matchLabels.items() -%}{{- sel.append(k ~ '=' ~ v) -}}{%- endfor -%}
+      {%- set imgs = [] -%}
+      {%- for c in r.spec.template.spec.containers if c.image.endswith(':latest') -%}{{- imgs.append({'name': c.name, 'image': c.image}) -}}{%- endfor -%}
       {{- out.append({'ns': r.metadata.namespace, 'kind': r.kind | lower, 'name': r.metadata.name, 'selector': sel | join(','),
+                      'containers': imgs,
                       'idle_check': (r.metadata.annotations | default({}, true)).get('homelab/idle-check', '')}) -}}
       {%- endif -%}
       {%- endfor -%}
@@ -45,11 +50,94 @@
   loop: "{{ _idle.results | rejectattr('rc', 'eq', 0) | list }}"
   loop_control: {label: "{{ item.item.ns }}/{{ item.item.name }}"}
 
+- name: Workloads to compare
+  ansible.builtin.set_fact:
+    _todo: "{{ _latest | reject('in', _idle.results | rejectattr('rc', 'eq', 0) | map(attribute='item') | list) | list }}"
+
+- name: Pods each workload runs
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ k8s_apps_kubeconfig }}"
+    kind: Pod
+    namespace: "{{ item.ns }}"
+    label_selectors: "{{ item.selector.split(',') }}"
+  register: _pods
+  loop: "{{ _todo }}"
+  loop_control: {label: "{{ item.ns }}/{{ item.name }}"}
+
+- name: Manifest paths of the :latest images
+  ansible.builtin.set_fact:
+    _images: >-
+      {%- set out = [] -%}
+      {%- for img in _todo | map(attribute='containers') | flatten | map(attribute='image') | unique -%}
+      {{- out.append({'image': img, 'path': img | regex_replace('^' ~ (k8s_apps_registry | regex_escape) ~ '/', '') | regex_replace(':latest$', '')}) -}}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Current digest of each tag (Zot syncs from upstream before it answers)
+  ansible.builtin.uri:
+    url: "https://{{ k8s_apps_registry }}/v2/{{ item.path }}/manifests/latest"
+    method: HEAD
+    status_code: [200]
+    headers:
+      Accept: >-
+        application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,
+        application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json
+    timeout: 120
+  register: _probe
+  failed_when: false
+  loop: "{{ _images }}"
+  loop_control: {label: "{{ item.path }}"}
+
+- name: Digest per image
+  ansible.builtin.set_fact:
+    _tag_digest: >-
+      {%- set d = {} -%}
+      {%- for r in _probe.results -%}
+      {%- if r.status | default(0) == 200 and r.docker_content_digest | default('') -%}{{- d.update({r.item.image: r.docker_content_digest}) -}}{%- endif -%}
+      {%- endfor -%}
+      {{ d }}
+
+- name: Compare running digests with the tags
+  ansible.builtin.set_fact:
+    _verdict: >-
+      {%- set out = [] -%}
+      {%- for p in _pods.results -%}
+      {%- set w = p.item -%}
+      {%- set changed = [] -%}
+      {%- set why = [] -%}
+      {%- if not p.resources -%}{{- why.append('no pods found') -}}{%- endif -%}
+      {%- for c in w.containers -%}
+      {%- set want = _tag_digest.get(c.image, '') -%}
+      {%- if not want -%}{{- why.append(c.name ~ ': tag digest unavailable') -}}{%- endif -%}
+      {%- for pod in p.resources -%}
+      {%- set have = (pod.status.containerStatuses | default([]) | selectattr('name', 'eq', c.name) | map(attribute='imageID') | first | default(''))
+                     | regex_replace('^.*@', '') -%}
+      {%- if not have.startswith('sha256:') -%}{{- why.append(c.name ~ ': running digest unavailable in ' ~ pod.metadata.name) -}}
+      {%- elif want and have != want -%}{{- changed.append(c.name) -}}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{- out.append(dict(w, verdict='changed' if changed else ('unknown' if why else 'unchanged'), why=why | unique | join('; '))) -}}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Workloads whose digests could not be compared
+  ansible.builtin.debug:
+    msg: "{{ item.ns }}/{{ item.name }}: {{ item.why }}"
+  loop: "{{ _verdict | selectattr('verdict', 'eq', 'unknown') | list }}"
+  loop_control: {label: "{{ item.ns }}/{{ item.name }}"}
+
+- name: Summary
+  ansible.builtin.debug:
+    msg:
+      - "restarted, new digest: {{ _verdict | selectattr('verdict', 'eq', 'changed') | map(attribute='name') | list }}"
+      - "unchanged: {{ _verdict | selectattr('verdict', 'eq', 'unchanged') | map(attribute='name') | list }}"
+      - "restarted, digest unknown: {{ _verdict | selectattr('verdict', 'eq', 'unknown') | map(attribute='name') | list }}"
+
 # One workload at a time: every re-pull is an anonymous upstream tag check from the house's one WAN address (#31).
 - name: Recreate their pods, one workload at a time
   ansible.builtin.shell: >-
     {{ k8s_apps_kubectl }} -n {{ item.ns }} delete pod -l {{ item.selector }} --wait=false
     && {{ k8s_apps_kubectl }} -n {{ item.ns }} rollout status {{ item.kind }}/{{ item.name }} --timeout=600s
   changed_when: true
-  loop: "{{ _latest | reject('in', _idle.results | rejectattr('rc', 'eq', 0) | map(attribute='item') | list) | list }}"
+  loop: "{{ _verdict | rejectattr('verdict', 'eq', 'unchanged') | list }}"
   loop_control: {label: "{{ item.ns }}/{{ item.name }}"}
