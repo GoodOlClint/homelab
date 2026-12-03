@@ -19,7 +19,7 @@ spec:
               image: ${REGISTRY}/docker.io/library/mysql:8.4
               imagePullPolicy: IfNotPresent
               resources: {requests: {cpu: 50m, memory: 128Mi}}
-              command: [bash, -ec, 'set -o pipefail; f=/backups/mysqldump-$(date +%F).sql.gz; mysqldump -h ${MYSQL_HOST} -uroot --single-transaction --all-databases | gzip > "$f.tmp" && mv "$f.tmp" "$f"; find /backups -name "mysqldump-*.sql.gz" -mtime +${KEEP_DAYS:=30} -delete']
+              command: [bash, -ec, 'set -o pipefail; f=/backups/mysqldump-$(date +%F).sql.gz; mysqldump -h ${MYSQL_HOST} -uroot --single-transaction --all-databases | gzip > "$f.tmp"; mv "$f.tmp" "$f"; find /backups -name "mysqldump-*.sql.gz" -mtime +${KEEP_DAYS:=30} -delete']
               env:
                 - {name: MYSQL_PWD, valueFrom: {secretKeyRef: {name: "${MYSQL_SECRET}", key: "${MYSQL_SECRET_KEY}"}}}
               volumeMounts:
