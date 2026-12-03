@@ -20,6 +20,7 @@
     label: "{{ item.id }} {{ item.path }}"
   register: _pa_perms
   changed_when: false
+  check_mode: false
 
 - name: Grant the missing pull permissions
   ansible.builtin.command: proxmox-backup-manager acl update {{ item.item.path }} {{ item.item.role }} --auth-id '{{ item.item.id }}'
@@ -36,12 +37,14 @@
     label: "{{ item.id }} {{ item.path }}"
   register: _pa_perms2
   changed_when: false
+  check_mode: false
 
 - name: Assert the pull owner can read the source and back up into the offsite store
   ansible.builtin.assert:
     that: item.item.priv in item.stdout
     fail_msg: "{{ item.item.id }} lacks {{ item.item.priv }} on {{ item.item.path }}."
     quiet: true
+  when: not ansible_check_mode
   loop: "{{ _pa_perms2.results }}"
   loop_control:
     label: "{{ item.item.id }} {{ item.item.path }}"

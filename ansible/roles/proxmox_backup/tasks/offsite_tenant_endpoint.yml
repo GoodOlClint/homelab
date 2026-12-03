@@ -3,6 +3,7 @@
 # bucket prefix is adopted or started, its S3 datastore. This is the only task file that opens the
 # operator-workstation identity, and the fleet run never includes it.
 # In: pbs_offsite_tenant. Set PBS_OFFSITE_ROTATE=<endpoint_id> to rotate.
+# Check mode runs the reads and every binding check; the identity, the key and all writes are skipped.
 - name: Check for the local fleet bindings
   ansible.builtin.stat:
     path: "{{ playbook_dir }}/../group_vars/local/all.yml"
@@ -42,6 +43,7 @@
     label: "{{ item.key }}"
   register: _te_reads
   changed_when: false
+  check_mode: false
 
 - name: Record the tenant endpoint and datastore state
   ansible.builtin.set_fact:
@@ -86,11 +88,15 @@
   when: _te_ep | length > 0 and _te_ds | length > 0 and not _te_rotate
 
 - name: Write the tenant endpoint and datastore
-  when: _te_ep | length == 0 or _te_rotate or (_te_ds | length == 0 and not _te.init)
+  vars:
+    _te_idpath: "{{ lookup('ansible.builtin.env', 'HOME') }}/.local/state/homelab-tenants/{{ pbs_offsite_tenant }}-workstation-identity.json"
+  when:
+    - not ansible_check_mode
+    - _te_ep | length == 0 or _te_rotate or (_te_ds | length == 0 and not _te.init)
   block:
     - name: Check the workstation identity file
       ansible.builtin.stat:
-        path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.local/state/homelab-tenants/{{ pbs_offsite_tenant }}-workstation-identity.json"
+        path: "{{ _te_idpath }}"
       delegate_to: localhost
       become: false
       register: _te_idfile
@@ -98,12 +104,12 @@
     - name: Require the workstation identity file
       ansible.builtin.assert:
         that: _te_idfile.stat.exists
-        fail_msg: "{{ _te_idfile.stat.path }} is missing; this target runs on the operator's Mac."
+        fail_msg: "{{ _te_idpath }} is missing; this target runs on the operator's Mac."
         quiet: true
 
     - name: Parse the workstation identity
       ansible.builtin.set_fact:
-        _te_id: "{{ lookup('ansible.builtin.file', _te_idfile.stat.path) | from_json }}"
+        _te_id: "{{ lookup('ansible.builtin.file', _te_idpath) | from_json }}"
       no_log: true
 
     - name: Log in to Infisical as the workstation identity

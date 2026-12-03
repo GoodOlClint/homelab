@@ -54,6 +54,7 @@
   ansible.builtin.command: proxmox-backup-manager acl list --output-format json
   register: _p_acl_list
   changed_when: false
+  check_mode: false
 
 - name: Grant the push user DatastoreAdmin on the offsite stores it pushes to
   ansible.builtin.command: >-
@@ -131,6 +132,7 @@
   ansible.builtin.command: proxmox-backup-manager acl list --output-format json
   register: _p_acl_list2
   changed_when: false
+  check_mode: false
 
 - name: Grant the push token DatastoreAdmin on the offsite stores
   ansible.builtin.command: >-

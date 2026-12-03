@@ -20,6 +20,7 @@
       url = "https://{{ _ev.endpoint_host }}/{{ _ev.bucket }}?list-type=2&prefix={{ _ev.datastore | urlencode }}/&max-keys=1"
   register: _ev_list
   changed_when: false
+  check_mode: false
   failed_when: false
   no_log: true
 

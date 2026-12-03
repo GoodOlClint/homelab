@@ -17,8 +17,8 @@
       to read the key for that one check, or set init: true to start an empty prefix.
   when:
     - _o.scope == 'fleet'
-    - _o_ep
-    - not _o_ds
+    - _o_ep | length > 0
+    - _o_ds | length == 0
     - not _o.init
     - not _o_rotate
     - not _o_adopt
@@ -26,6 +26,7 @@
 - name: "Read the B2 secret key and write what needs it for {{ _o.datastore }}"
   when:
     - _o.scope == 'fleet'
+    - not ansible_check_mode
     - not _o_ep or _o_rotate or (_o_adopt and not _o_ds and not _o.init)
   block:
     - name: "Read the B2 secret key for {{ _o.datastore }}"

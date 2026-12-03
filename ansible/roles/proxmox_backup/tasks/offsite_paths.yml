@@ -7,6 +7,7 @@
   ansible.builtin.command: proxmox-backup-manager datastore list --output-format json
   register: _pc_live
   changed_when: false
+  check_mode: false
 
 - name: Collect the paths to canonicalize
   ansible.builtin.set_fact:
@@ -34,6 +35,7 @@
     argv: "{{ ['realpath', '-m', '--'] + (_pc_in | map(attribute='p') | list) }}"
   register: _pc_real
   changed_when: false
+  check_mode: false
 
 - name: Find colliding paths
   ansible.builtin.set_fact:
