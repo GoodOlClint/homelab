@@ -114,6 +114,43 @@
         "ghcr.io/goauthentik/server"
       ],
       "groupName": "authentik"
+    },
+    {
+      "description": "Bucket: Terraform providers and lock files. Merging deploys nothing; check with make plan before any apply.",
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "terraform providers"
+    },
+    {
+      "description": "Bucket: CI workflow actions, majors included; they only affect the validate run.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "github actions"
+    },
+    {
+      "description": "OpenObserve's metadata schema pins its version (see the versioning rule above): every update is its own PR, tested against a database copy first.",
+      "matchPackageNames": [
+        "public.ecr.aws/zinclabs/openobserve"
+      ],
+      "groupName": null
+    },
+    {
+      "description": "Postgres major versions need a dump and restore, not a tag bump; they are planned by hand.",
+      "matchPackageNames": [
+        "postgres",
+        "docker.io/library/postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ],
   "flux": {
