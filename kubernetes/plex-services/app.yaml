@@ -384,7 +384,7 @@ spec:
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: TZ, value: "${TZ}"}
-            - {name: CRON_SCHEDULE, value: "@daily"}
+            - {name: RECYCLARR_API_KEY, valueFrom: {secretKeyRef: {name: plex-services-secrets, key: RECYCLARR_API_KEY}}}
           volumeMounts:
             - {name: data, mountPath: /config, subPath: data}
             - {name: config, mountPath: /config/recyclarr.yml, subPath: recyclarr.yml}

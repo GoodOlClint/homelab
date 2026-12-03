@@ -1,6 +1,6 @@
-# Recyclarr v8 configuration — TRaSH Guide quality profiles (ADR 0037)
+# Recyclarr v9 configuration — TRaSH Guide quality profiles (ADR 0037)
 # Mounted as a ConfigMap item at /config/recyclarr.yml; secrets.yml comes from the InfisicalSecret.
-# Syncs quality profiles to Sonarr and Radarr on CRON_SCHEDULE (@daily)
+# Syncs quality profiles to Sonarr and Radarr daily at midnight (the server default)
 
 sonarr:
   sonarr:
