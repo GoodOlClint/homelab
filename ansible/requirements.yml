@@ -12,7 +12,7 @@ collections:
     version: ">=1.0.0"
   - name: pfsensible.core
     version: ">=0.7.0"
-  - name: https://github.com/GoodOlClint/ansible-collection-uptime_kuma.git
+  - name: https://github.com/GoodOlClint/ansible-collection-uptime_kuma
     type: git
     version: v0.3.1
 roles:

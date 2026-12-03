@@ -15,7 +15,7 @@
         "/^ansible/roles/.+/defaults/main\\.ya?ml$/"
       ],
       "matchStrings": [
-        "_image:\\s*\"(?<depName>[^\"\\s:]+):(?<currentValue>[^\"\\s]+)\""
+        "_image:\\s*\"(?<depName>[^\"\\s:@]+):(?<currentValue>[^\"\\s]+)\""
       ],
       "datasourceTemplate": "docker"
     },
