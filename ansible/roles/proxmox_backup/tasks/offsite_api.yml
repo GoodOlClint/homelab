@@ -78,7 +78,7 @@
         body: "{{ _api_body | default(omit) }}"
         validate_certs: false
         status_code: [200]
-      register: _api_out
+      register: _api_call
       no_log: true
   always:
     - name: Delete this call's API token
@@ -89,5 +89,7 @@
     - name: Drop the API token and request secrets from this run
       ansible.builtin.set_fact:
         _api_tok: {}
-        _api_out: "{{ {'json': ((_api_out | default({})).json | default({}))} }}"
+        _api_out: "{{ {'json': ((_api_call | default({})).json | default({}))} }}"
+        _api_call: {}
+      when: _api_method != 'GET' and not ansible_check_mode
       no_log: true
