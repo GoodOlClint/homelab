@@ -8,13 +8,6 @@
     fail_msg: "Required facts not available. This role must run from a playbook that includes full_pre_tasks.yml."
     quiet: true
 
-- name: Remote streams see ~1 % loss at ~90 ms through the VPS relay, which caps CUBIC near 2 Mbit/s per connection; BBR does not back off on that loss (needs tcp_bbr loaded on the host, proxmox_host role)
-  ansible.posix.sysctl:
-    name: net.ipv4.tcp_congestion_control
-    value: bbr
-    sysctl_file: /etc/sysctl.d/90-plex-bbr.conf
-  tags: [plex]
-
 # --- Auto-generate Plex SMB backup password if not already set ---
 - name: Auto-generate plex_smb_pass
   ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/generate_secret.yml"

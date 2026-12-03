@@ -7,23 +7,6 @@
     fail_msg: "Required facts not available. This role must run from a playbook that includes full_pre_tasks.yml."
     quiet: true
 
-- name: Load tcp_bbr at boot
-  ansible.builtin.copy:
-    dest: /etc/modules-load.d/tcp_bbr.conf
-    content: "tcp_bbr\n"
-    mode: '0644'
-  tags: [proxmox_backup, pbs]
-
-- name: B2 uploads see ~0.2% WAN loss at ~75 ms, which caps CUBIC near 1 MiB/s per connection; BBR does not back off on that loss
-  ansible.posix.sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    sysctl_file: /etc/sysctl.d/90-pbs-bbr.conf
-  loop:
-    - {name: net.core.default_qdisc, value: fq}
-    - {name: net.ipv4.tcp_congestion_control, value: bbr}
-  tags: [proxmox_backup, pbs]
-
 # --- Auto-generate PBS passwords if not already set ---
 - name: Auto-generate pbs_admin_password
   ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/generate_secret.yml"

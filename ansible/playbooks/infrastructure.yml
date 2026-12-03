@@ -60,6 +60,18 @@
     - phase1
     - timezone
 
+# BBR holds throughput on lossy WAN paths where CUBIC backs off (~0.2-1 % loss at 75-90 ms caps it near 1-2 Mbit/s per connection).
+# Nodes are excluded: they already load tcp_bbr (proxmox_host) and their traffic is LAN/Ceph.
+- name: "Phase 0: Fleet TCP congestion control"
+  hosts: all
+  become: true
+  tasks:
+    - name: Select BBR
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/tcp_bbr.yml"
+  tags:
+    - phase1
+    - bbr
+
 - name: "Phase 1: Configure dns VM (BIND9)"
   hosts: dns
   become: true

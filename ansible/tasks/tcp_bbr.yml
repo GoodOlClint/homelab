@@ -1,0 +1,45 @@
+---
+- name: Select BBR congestion control
+  when: ansible_system == 'Linux'
+  tags: [bbr]
+  block:
+    - name: Remove the per-role BBR sysctl files
+      ansible.builtin.file:
+        path: "/etc/sysctl.d/{{ item }}"
+        state: absent
+      loop:
+        - 90-plex-bbr.conf
+        - 90-pbs-bbr.conf
+
+    - name: Load tcp_bbr at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/tcp_bbr.conf
+        content: "tcp_bbr\n"
+        mode: '0644'
+      when: ansible_virtualization_type | default('') != 'lxc' and ansible_os_family != 'Alpine'
+
+    - name: Load tcp_bbr at boot (Alpine)
+      ansible.builtin.lineinfile:
+        path: /etc/modules
+        line: tcp_bbr
+        create: true
+        mode: '0644'
+      when: ansible_virtualization_type | default('') != 'lxc' and ansible_os_family == 'Alpine'
+
+    - name: Load tcp_bbr now
+      community.general.modprobe:
+        name: tcp_bbr
+        state: present
+      when: ansible_virtualization_type | default('') != 'lxc'
+
+    - name: Use BBR with fq pacing
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/90-bbr.conf
+      loop: "{{ _tcp_bbr_sysctls | selectattr('guest', 'in', ['all', _tcp_bbr_scope]) | list }}"
+      vars:
+        _tcp_bbr_scope: "{{ 'lxc' if ansible_virtualization_type | default('') == 'lxc' else 'full' }}"
+        _tcp_bbr_sysctls:
+          - {name: net.core.default_qdisc, value: fq, guest: full}
+          - {name: net.ipv4.tcp_congestion_control, value: bbr, guest: all}

@@ -91,6 +91,10 @@
     - vps_seedbox
 
   post_tasks:
+    - name: Select BBR
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/tcp_bbr.yml"
+      tags: [bbr]
+
     - name: Verify WireGuard interface is up
       ansible.builtin.command: wg show wg0
       register: wg_status
