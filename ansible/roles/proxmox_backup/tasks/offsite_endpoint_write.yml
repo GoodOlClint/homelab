@@ -1,6 +1,54 @@
 ---
 # In: _ep (normalized offsite entry), _ep_mode (create | rotate), _ep_secret (the B2 secret key).
-# Rotation sets the access key ID and the secret together; success is a bucket check afterwards.
+# The candidate key is proven against the bucket through a temporary probe endpoint before the live
+# endpoint is created or touched, so a mistyped key never replaces working credentials. PBS cannot
+# return the previous secret, which rules out restoring it afterwards.
+- name: "Probe the B2 key against bucket {{ _ep.bucket }}"
+  vars:
+    _ep_probe: "{{ _ep.endpoint_id }}-probe"
+  block:
+    - name: "Remove a stale probe endpoint {{ _ep_probe }}"
+      ansible.builtin.command: proxmox-backup-manager s3 endpoint remove {{ _ep_probe }}
+      register: _ep_stale
+      changed_when: _ep_stale.rc == 0
+      failed_when: false
+
+    - name: "Create probe endpoint {{ _ep_probe }}"
+      ansible.builtin.include_tasks: offsite_api.yml
+      vars:
+        _api_method: POST
+        _api_path: /config/s3
+        _api_body: >-
+          {{ {'id': _ep_probe, 'endpoint': _ep.endpoint_host, 'region': _ep.region,
+              'access-key': _ep.access_key_id, 'secret-key': _ep_secret}
+             | combine({'path-style': _ep.path_style} if _ep.path_style is not none else {})
+             | combine({'provider-quirks': _ep.provider_quirks} if _ep.provider_quirks is not none else {}) }}
+      no_log: true
+
+    - name: "Prove access to bucket {{ _ep.bucket }} with the candidate key"
+      ansible.builtin.command: proxmox-backup-manager s3 check {{ _ep_probe }} {{ _ep.bucket }}
+      changed_when: false
+  always:
+    - name: "Remove probe endpoint {{ _ep_probe }}"
+      ansible.builtin.command: proxmox-backup-manager s3 endpoint remove {{ _ep_probe }}
+      register: _ep_gone
+      changed_when: _ep_gone.rc == 0
+      failed_when: false
+      when: not ansible_check_mode
+
+    - name: Read the S3 endpoints after the probe
+      ansible.builtin.command: proxmox-backup-manager s3 endpoint list --output-format json
+      register: _ep_after
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: "Assert probe endpoint {{ _ep_probe }} is gone"
+      ansible.builtin.assert:
+        that: _ep_after.stdout | from_json | selectattr('id', 'equalto', _ep_probe) | list | length == 0
+        fail_msg: "Probe endpoint {{ _ep_probe }} still exists and holds the candidate key; remove it (proxmox-backup-manager s3 endpoint remove {{ _ep_probe }})."
+        quiet: true
+      when: not ansible_check_mode
+
 - name: "Create S3 endpoint {{ _ep.endpoint_id }}"
   ansible.builtin.include_tasks: offsite_api.yml
   vars:
