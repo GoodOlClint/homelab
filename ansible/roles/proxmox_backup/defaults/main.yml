@@ -84,6 +84,7 @@ pbs_datastores:
 # prune.max_depth and verify.max_depth are optional (absent = whole store, no namespace filter).
 # Fixed on offsite sync jobs: `remove-vanished false`; pulls are `encrypted-only true`; pushes are
 # `encrypted-only false` with the push key as `active-encryption-key`.
+# An existing endpoint whose datastore is missing is adopted only with PBS_OFFSITE_ADOPT=<endpoint_id>, which reads the B2 key for the prefix check; PBS_OFFSITE_ROTATE=<endpoint_id> rotates it.
 # A tenant entry needs its endpoint and datastore created first by `make pbs-tenant-offsite`.
 pbs_offsite: []
 
