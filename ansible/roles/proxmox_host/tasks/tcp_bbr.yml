@@ -1,0 +1,12 @@
+---
+# Containers cannot load modules: a CT that selects bbr in its own netns needs the host to have it loaded.
+- name: Load tcp_bbr at boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/tcp_bbr.conf
+    content: "tcp_bbr\n"
+    mode: '0644'
+
+- name: Load tcp_bbr now
+  community.general.modprobe:
+    name: tcp_bbr
+    state: present

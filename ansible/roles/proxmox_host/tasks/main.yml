@@ -31,6 +31,8 @@
 - ansible.builtin.import_tasks: mounts.yml
 - ansible.builtin.import_tasks: firmware.yml
 - ansible.builtin.import_tasks: vfio.yml
+- ansible.builtin.import_tasks: tcp_bbr.yml
+  tags: [tcp_bbr]
 - ansible.builtin.import_tasks: ci_reaper.yml
   tags: [ci_reaper]
 - ansible.builtin.import_tasks: node_exporter.yml
