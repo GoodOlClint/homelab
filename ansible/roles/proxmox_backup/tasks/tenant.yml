@@ -13,6 +13,7 @@
   ansible.builtin.command: proxmox-backup-manager datastore list --output-format json
   register: _t_ds_list
   changed_when: false
+  check_mode: false
 
 - name: Reject an existing datastore of this name that is not on the tenant's path
   ansible.builtin.assert:
@@ -36,17 +37,20 @@
   ansible.builtin.command: readlink -f {{ _t_dev }}
   register: _t_devnode
   changed_when: false
+  check_mode: false
 
 - name: Probe tenant LUN for an existing filesystem
   ansible.builtin.command: blkid -p -o value -s TYPE {{ _t_devnode.stdout }}
   register: _t_fs
   failed_when: _t_fs.rc not in [0, 2]
   changed_when: false
+  check_mode: false
 
 - name: Read the existing filesystem label
   ansible.builtin.command: blkid -p -o value -s LABEL {{ _t_devnode.stdout }}
   register: _t_label
   changed_when: false
+  check_mode: false
   failed_when: false
   when: _t_fs.rc == 0
 
@@ -68,6 +72,7 @@
   ansible.builtin.command: blkid -p -s UUID -o value {{ _t_devnode.stdout }}
   register: _t_uuid
   changed_when: false
+  check_mode: false
   failed_when: _t_uuid.stdout | trim | length == 0
 
 - name: Ensure tenant mount point exists
@@ -90,6 +95,7 @@
   ansible.builtin.command: findmnt -n -o UUID {{ _t_pbs.mountpoint }}
   register: _t_mounted_uuid
   changed_when: false
+  check_mode: false
 
 - name: Assert the mount is the tenant LUN's filesystem
   ansible.builtin.assert:
@@ -122,6 +128,7 @@
   ansible.builtin.command: proxmox-backup-manager user list --output-format json
   register: _t_user_list
   changed_when: false
+  check_mode: false
 
 - name: Create tenant backup user
   ansible.builtin.command: proxmox-backup-manager user create {{ _t_user }} --comment "Tenant backup user"
@@ -154,6 +161,7 @@
   ansible.builtin.command: proxmox-backup-manager user list-tokens {{ _t_user }} --output-format json
   register: _t_token_list
   changed_when: false
+  check_mode: false
 
 - name: Record whether the tenant backup token exists
   ansible.builtin.set_fact:
@@ -200,6 +208,7 @@
   ansible.builtin.command: proxmox-backup-manager acl list --output-format json
   register: _t_acl_list
   changed_when: false
+  check_mode: false
 
 # PBS intersects a token's rights with its owning user's, so both identities need the grant.
 - name: Grant tenant user and token DatastoreBackup on its datastore only
@@ -227,6 +236,7 @@
     - monitoring@pbs!monitoring-token
   register: _t_perms
   changed_when: false
+  check_mode: false
 
 - name: Assert the tenant can back up and monitoring cannot see the datastore
   ansible.builtin.assert:
@@ -251,6 +261,7 @@
   ansible.builtin.command: proxmox-backup-manager verify-job list --output-format json
   register: _t_verify_jobs
   changed_when: false
+  check_mode: false
 
 - name: Reject a verify job of this name that is not the whole-store job of this datastore
   ansible.builtin.assert:
