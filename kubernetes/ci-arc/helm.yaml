@@ -30,6 +30,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata: {name: psproxmoxve-ci, namespace: arc-runners}
 spec:
+  upgrade: {remediation: {retries: 3}}
   interval: 30m
   chart:
     spec:
