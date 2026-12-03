@@ -3,7 +3,7 @@ terraform {
   required_providers {
     unifi = {
       source  = "ubiquiti-community/unifi"
-      version = "~> 0.55" # schema-verified for the unifi-network module (vlan/purpose attrs)
+      version = "~> 0.70" # schema-verified for the unifi-network module (vlan/purpose attrs)
     }
   }
 }
