@@ -56,13 +56,13 @@
   changed_when: false
   check_mode: false
 
-- name: Grant the push user DatastoreAdmin on the offsite stores it pushes to
+- name: Grant the push user DatastoreBackup on the offsite stores it pushes to
   ansible.builtin.command: >-
-    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}'
+    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreBackup --auth-id '{{ _p_user }}'
   loop: "{{ _p_stores }}"
   when: >-
     (_p_acl_list.stdout | from_json) | selectattr('path', 'eq', '/datastore/' ~ item)
-    | selectattr('roleid', 'eq', 'DatastoreAdmin') | selectattr('ugid', 'eq', _p_user) | list | length == 0
+    | selectattr('roleid', 'eq', 'DatastoreBackup') | selectattr('ugid', 'eq', _p_user) | list | length == 0
   changed_when: true
 
 - name: Generate the push token
@@ -75,9 +75,9 @@
 - name: Hand the token minted this run to the remote
   when: not _p_token_exists
   block:
-    - name: Grant the new token DatastoreAdmin on the offsite stores
+    - name: Grant the new token DatastoreBackup on the offsite stores
       ansible.builtin.command: >-
-        proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}!{{ _p_token }}'
+        proxmox-backup-manager acl update /datastore/{{ item }} DatastoreBackup --auth-id '{{ _p_user }}!{{ _p_token }}'
       loop: "{{ _p_stores }}"
       changed_when: true
 
@@ -134,13 +134,13 @@
   changed_when: false
   check_mode: false
 
-- name: Grant the push token DatastoreAdmin on the offsite stores
+- name: Grant the push token DatastoreBackup on the offsite stores
   ansible.builtin.command: >-
-    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreAdmin --auth-id '{{ _p_user }}!{{ _p_token }}'
+    proxmox-backup-manager acl update /datastore/{{ item }} DatastoreBackup --auth-id '{{ _p_user }}!{{ _p_token }}'
   loop: "{{ _p_stores }}"
   when: >-
     (_p_acl_list2.stdout | from_json) | selectattr('path', 'eq', '/datastore/' ~ item)
-    | selectattr('roleid', 'eq', 'DatastoreAdmin') | selectattr('ugid', 'eq', _p_user ~ '!' ~ _p_token) | list | length == 0
+    | selectattr('roleid', 'eq', 'DatastoreBackup') | selectattr('ugid', 'eq', _p_user ~ '!' ~ _p_token) | list | length == 0
   changed_when: true
 
 - name: "Test the login of remote {{ _p_remote }} before any push job is scheduled"

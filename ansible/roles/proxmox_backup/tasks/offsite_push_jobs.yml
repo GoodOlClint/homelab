@@ -3,6 +3,27 @@
 # loopback remote into an offsite store. The clients' snapshots are unencrypted at the source, so
 # `encrypted-only false` with the bound active key encrypts them on the way out (ADR 0071);
 # `remove-vanished false` is fixed policy.
+- name: Read the namespaces of the offsite stores
+  ansible.builtin.command: proxmox-backup-debug api get /admin/datastore/{{ item }}/namespace --output-format json
+  loop: "{{ _off_push.jobs | map(attribute='store') | unique | list }}"
+  register: _p_ns
+  changed_when: false
+  check_mode: false
+
+# The push token holds only DatastoreBackup (no Datastore.Modify), so it cannot create a target namespace.
+- name: Create the push target namespaces
+  ansible.builtin.command: >-
+    proxmox-backup-debug api create /admin/datastore/{{ item.store }}/namespace
+    --name {{ item.remote_ns.split('/') | last }}
+    {{ ('--parent ' ~ (item.remote_ns.split('/')[:-1] | join('/'))) if '/' in item.remote_ns else '' }}
+  loop: "{{ _off_push.jobs | selectattr('remote_ns') | list }}"
+  loop_control:
+    label: "{{ item.store }}/{{ item.remote_ns }}"
+  when: >-
+    item.remote_ns not in (_p_ns.results | selectattr('item', 'equalto', item.store) | first).stdout
+    | from_json | map(attribute='ns') | list
+  changed_when: true
+
 - name: Converge a push job
   ansible.builtin.include_tasks: offsite_job.yml
   vars:
