@@ -1,17 +1,55 @@
 ---
-# One PBS REST call on the PBS host's loopback, authenticated by a root@pam token that this call
-# alone creates, names uniquely, expires within 15 minutes and deletes. In: _api_method, _api_path,
-# optional _api_body and _api_role (default Admin for writes, Audit for GET). Out: _api_out
-# (no_log; read `_api_out.json.data`). The proxmox-backup-manager CLI takes secrets only as
-# arguments, which show in the process list; a JSON body does not. Cleanup failures fail the play.
-- name: Name this call's API token
-  ansible.builtin.set_fact:
-    _api_minted: false
-    _api_name: "ansible-api-{{ lookup('ansible.builtin.password', '/dev/null chars=ascii_lowercase,digits length=10') }}"
-    _api_expire: "{{ (now(utc=true).timestamp() | int) + 900 }}"
-
-- name: PBS API call under a short-lived token
+# One PBS REST call on the PBS host. In: _api_method, _api_path, optional _api_body and _api_role
+# (default Admin). Out: _api_out (no_log; read `_api_out.json.data`).
+# GET goes through `proxmox-backup-debug api get` as root: no credential is created, and it runs in
+# check mode. Any other method is skipped in check mode and runs under a root@pam token that this
+# call alone creates, names uniquely, expires within 15 minutes and deletes. The proxmox-backup-manager
+# CLI takes secrets only as arguments, which show in the process list; a JSON body does not.
+# Cleanup failures fail the play.
+- name: Read through the PBS debug API
+  when: _api_method == 'GET'
   block:
+    - name: "GET {{ _api_path }}"
+      ansible.builtin.command:
+        argv: ['proxmox-backup-debug', 'api', 'get', "{{ _api_path }}", '--output-format', 'json']
+      register: _api_get
+      changed_when: false
+      check_mode: false
+
+    - name: Keep the response of the GET
+      ansible.builtin.set_fact:
+        _api_out: >-
+          {%- set j = _api_get.stdout | from_json -%}
+          {{ {'json': {'data': j['data'] if (j is mapping and 'data' in j) else j}} }}
+
+- name: Write through a short-lived API token
+  when: _api_method != 'GET' and not ansible_check_mode
+  block:
+    - name: Read the clock of the PBS host
+      ansible.builtin.command: date +%s
+      register: _api_epoch
+      changed_when: false
+
+    - name: Name this call's API token
+      ansible.builtin.set_fact:
+        _api_minted: false
+        _api_name: "ansible-api-{{ lookup('ansible.builtin.password', '/dev/null chars=ascii_lowercase,digits length=10') }}"
+        _api_expire: "{{ (_api_epoch.stdout | trim | int) + 900 }}"
+
+    - name: Read the clock of the PBS host again
+      ansible.builtin.command: date +%s
+      register: _api_epoch2
+      changed_when: false
+
+    - name: Assert the token lifetime is the intended 900 seconds
+      ansible.builtin.assert:
+        that:
+          - (_api_epoch.stdout | trim) is match('^[0-9]{10}$')
+          - (_api_expire | int) - (_api_epoch2.stdout | trim | int) >= 890
+          - (_api_expire | int) - (_api_epoch2.stdout | trim | int) <= 900
+        fail_msg: "API token expiry {{ _api_expire }} is not within 900 seconds of the clock of the PBS host ({{ _api_epoch2.stdout | trim }})."
+        quiet: true
+
     - name: Generate the API token
       ansible.builtin.command:
         argv: >-
@@ -26,7 +64,7 @@
 
     - name: Grant the API token its role
       ansible.builtin.command: >-
-        proxmox-backup-manager acl update / {{ _api_role | default('Audit' if _api_method == 'GET' else 'Admin') }}
+        proxmox-backup-manager acl update / {{ _api_role | default('Admin') }}
         --auth-id 'root@pam!{{ _api_name }}'
       changed_when: false
 
@@ -46,10 +84,10 @@
     - name: Delete this call's API token
       ansible.builtin.command: proxmox-backup-manager user delete-token root@pam {{ _api_name }}
       changed_when: false
-      when: _api_minted | bool
+      when: _api_minted | default(false) | bool
 
     - name: Drop the API token and request secrets from this run
       ansible.builtin.set_fact:
         _api_tok: {}
-        _api_out: "{{ {'json': (_api_out.json | default({}))} }}"
+        _api_out: "{{ {'json': ((_api_out | default({})).json | default({}))} }}"
       no_log: true
