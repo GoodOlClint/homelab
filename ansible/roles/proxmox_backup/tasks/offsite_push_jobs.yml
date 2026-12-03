@@ -10,18 +10,47 @@
   changed_when: false
   check_mode: false
 
+- name: Read the namespaces of the push source store
+  ansible.builtin.command: proxmox-backup-debug api get /admin/datastore/{{ _off_push.source_store }}/namespace --output-format json
+  register: _p_src_ns
+  changed_when: false
+  check_mode: false
+
 # The push token holds only DatastoreBackup (no Datastore.Modify), so it cannot create a target namespace.
+- name: Compute the missing push target namespaces
+  ansible.builtin.set_fact:
+    _p_ns_todo: >-
+      {%- set src = (_p_src_ns.stdout | from_json) | map(attribute='ns') | list -%}
+      {%- set want = {} -%}
+      {%- for j in _off_push.jobs -%}
+      {%- for s in src -%}
+      {%- if j.ns == '' or s == j.ns or s.startswith(j.ns ~ '/') -%}
+      {%- set suffix = s[(j.ns | length):] | trim('/') -%}
+      {%- set depth = suffix.split('/') | length if suffix else 0 -%}
+      {%- if j.max_depth is none or depth <= (j.max_depth | int) -%}
+      {%- set path = ([j.remote_ns, suffix] | select | join('/')) -%}
+      {%- for i in range(1, (path.split('/') | length) + 1) if path -%}
+      {%- set _ = want.setdefault(j.store ~ ' ' ~ path.split('/')[:i] | join('/'), {'store': j.store, 'path': path.split('/')[:i] | join('/'), 'depth': i}) -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for w in want.values() | sort(attribute='depth') -%}
+      {%- set live = (_p_ns.results | selectattr('item', 'equalto', w.store) | first).stdout | from_json | map(attribute='ns') | list -%}
+      {%- if w.path not in live -%}{%- set _ = out.append(w) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+
 - name: Create the push target namespaces
   ansible.builtin.command: >-
     proxmox-backup-debug api create /admin/datastore/{{ item.store }}/namespace
-    --name {{ item.remote_ns.split('/') | last }}
-    {{ ('--parent ' ~ (item.remote_ns.split('/')[:-1] | join('/'))) if '/' in item.remote_ns else '' }}
-  loop: "{{ _off_push.jobs | selectattr('remote_ns') | list }}"
+    --name {{ item.path.split('/') | last }}
+    {{ ('--parent ' ~ (item.path.split('/')[:-1] | join('/'))) if '/' in item.path else '' }}
+  loop: "{{ _p_ns_todo }}"
   loop_control:
-    label: "{{ item.store }}/{{ item.remote_ns }}"
-  when: >-
-    item.remote_ns not in (_p_ns.results | selectattr('item', 'equalto', item.store) | first).stdout
-    | from_json | map(attribute='ns') | list
+    label: "{{ item.store }}/{{ item.path }}"
   changed_when: true
 
 - name: Converge a push job
