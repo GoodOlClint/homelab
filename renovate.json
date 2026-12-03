@@ -53,14 +53,6 @@
       "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-rc(?<build>\\d+))?-amd64$"
     },
     {
-      "description": "The cluster's external authentik (chart appVersion) and the internal realm's LXC (authentik_version) run the same release, so both bump in one PR.",
-      "matchPackageNames": [
-        "authentik",
-        "ghcr.io/goauthentik/server"
-      ],
-      "groupName": "authentik"
-    },
-    {
       "description": "The ansible-galaxy manager passes the uptime_kuma collection's git URL to github-tags, which takes owner/repo.",
       "matchDatasources": [
         "github-tags"
@@ -69,6 +61,59 @@
         "https://github.com/GoodOlClint/ansible-collection-uptime_kuma"
       ],
       "overridePackageName": "GoodOlClint/ansible-collection-uptime_kuma"
+    },
+    {
+      "description": "Bucket: shared cluster charts. Later rules win, so the app and ARC buckets below take their own trees out of this one. Majors stay one PR each.",
+      "matchFileNames": [
+        "kubernetes/*/helm.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "cluster platform"
+    },
+    {
+      "description": "Bucket: user-facing apps on the cluster (charts and pinned images).",
+      "matchFileNames": [
+        "kubernetes/authentik/**",
+        "kubernetes/fleetdm/**",
+        "kubernetes/*/app.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "cluster apps"
+    },
+    {
+      "description": "Bucket: Ansible pins. Merging deploys nothing; roll out with make ansible.",
+      "matchFileNames": [
+        "ansible/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "ansible"
+    },
+    {
+      "description": "Bucket: the ARC controller and scale-set charts must move together, majors included.",
+      "matchFileNames": [
+        "kubernetes/ci-arc/**"
+      ],
+      "groupName": "ci runners (ARC)"
+    },
+    {
+      "description": "The cluster's external authentik (chart appVersion) and the internal realm's LXC (authentik_version) run the same release, so both bump in one PR.",
+      "matchPackageNames": [
+        "authentik",
+        "ghcr.io/goauthentik/server"
+      ],
+      "groupName": "authentik"
     }
   ],
   "flux": {
