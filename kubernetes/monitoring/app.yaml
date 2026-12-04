@@ -14,7 +14,7 @@ spec:
       containers:
         - name: openobserve
           # Pinned: the metadata DB is on schema 46, which only v0.92.x reads (renovate watches this line).
-          image: ${REGISTRY}/public.ecr.aws/zinclabs/openobserve:v0.92.0-rc2-amd64
+          image: ${REGISTRY}/public.ecr.aws/zinclabs/openobserve:v1.2.0-amd64
           resources: {requests: {cpu: 100m, memory: 512Mi}}
           ports: [{containerPort: 5080}]
           env:
