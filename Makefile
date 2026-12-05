@@ -56,7 +56,7 @@ ifneq (,$(filter build rebuild plan ansible update,$(firstword $(MAKECMDGOALS)))
 endif
 
 # === Core Operations ===
-.PHONY: refresh k8s-seed k8s-apps k8s-smoke k8s-update plex-pbs-image flux-check flux-reconcile llm-gateway-adminmonitoring-users talos-plan talos-build talos-secrets talos-apply talos-bootstrap talos-close-join talos-rebuild-worker talos-print all apply plan init terraform-apply terraform-bootstrap inventory bootstrap ansible-bootstrap build rebuild rebuild-infisical data-volumes backup-jobs sdn-apply
+.PHONY: refresh k8s-seed k8s-apps k8s-smoke k8s-update plex-pbs-image flux-check flux-reconcile llm-gateway-admin monitoring-users talos-plan talos-build talos-secrets talos-apply talos-bootstrap talos-close-join talos-rebuild-worker talos-print all apply plan init terraform-apply terraform-bootstrap inventory bootstrap ansible-bootstrap build rebuild rebuild-infisical data-volumes backup-jobs sdn-apply
 
 all: apply
 
