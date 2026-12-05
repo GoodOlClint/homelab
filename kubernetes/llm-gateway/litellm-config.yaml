@@ -1,12 +1,12 @@
 model_list:
-  - model_name: Qwen4-35B-A3B-o8e-MTP
+  - model_name: Qwen4-35B-A3B-oQ8e-mtp
     litellm_params:
-      model: openai/Qwen4-35B-A3B-o8e-MTP
+      model: openai/Qwen4-35B-A3B-oQ8e-mtp
       api_base: http://llm-gateway-upstream:8081/nostore/v1
       api_key: os.environ/OMLX_SUB_KEY
-  - model_name: "Qwen4-35B-A3B-o8e-MTP:cache"
+  - model_name: "Qwen4-35B-A3B-oQ8e-mtp:cache"
     litellm_params:
-      model: openai/Qwen4-35B-A3B-o8e-MTP
+      model: openai/Qwen4-35B-A3B-oQ8e-mtp
       api_base: http://llm-gateway-upstream:8081/store/v1
       api_key: os.environ/OMLX_SUB_KEY
 

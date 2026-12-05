@@ -84,7 +84,7 @@ Estimate: about a day and a half of agent time plus 30 minutes of operator hand 
 
 ## Decided at review (2026-12-05)
 
-1. One model is published: `Qwen4-35B-A3B-o8e-MTP`, as itself and as `Qwen4-35B-A3B-o8e-MTP:cache`. No profile gets its own name yet.
+1. One model is published: `Qwen4-35B-A3B-oQ8e-mtp`, as itself and as `Qwen4-35B-A3B-oQ8e-mtp:cache`. No profile gets its own name yet.
 2. The public hostname is the label `litellm` in the operator's `.cloud` public zone. The full name is a binding and stays out of tracked files.
 3. Limits as proposed: 4 concurrent requests for all friends together, 30 requests per minute and 2 parallel requests per key.
 
