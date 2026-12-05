@@ -1,6 +1,6 @@
 # Friend gateway for oMLX: change plan
 
-- **Status:** Approved by the operator 2026-12-05; build in progress
+- **Status:** Built and exposed 2026-12-05
 - **Decision record:** [ADR 0075](decisions/0075-friends-reach-omlx-through-a-litellm-gateway-on-the-services-cluster-behind-the-cloudflare-tunnel-and-their-requests-are-not-stored-in-the-omlx-cache-unless-the-model-name-asks.md)
 
 ## Goal
@@ -87,6 +87,15 @@ Estimate: about a day and a half of agent time plus 30 minutes of operator hand 
 1. One model is published: `Qwen4-35B-A3B-oQ8e-mtp`, as itself and as `Qwen4-35B-A3B-oQ8e-mtp:cache`. No profile gets its own name yet.
 2. The public hostname is the label `litellm` in the operator's `.cloud` public zone. The full name is a binding and stays out of tracked files.
 3. Limits as proposed: 4 concurrent requests for all friends together, 30 requests per minute and 2 parallel requests per key.
+
+## As built (2026-12-05)
+
+- The published model is `Qwen4-35B-A3B-oQ8e-mtp`; the name first written in this plan did not exist in oMLX and every completion returned 404 until it was corrected.
+- Postgres is a Deployment with `Recreate`, the repo's existing pattern, not a StatefulSet.
+- Checks that passed in-cluster and again through the Cloudflare edge: the default name returns 0 cached tokens on a repeated 5,660-token prompt, also when the client sends the cache header in a header and in the body, and `:cache` returns 5,637 of 5,641; every admin, key, SSO and health route is 404; no key and a wrong key are 401; a fifth concurrent request is 429 at nginx; the per-key limit answers 429 at the 30th request in a minute; a marker in a successful and in a failed prompt appears in no pod log and not in a `pg_dump`; streaming delivers its first byte before the reply ends; Traefik answers 404 for the gateway's host names.
+- The hostname resolves only on public resolvers. The internal BIND zone has no record for it, so a LAN client gets NXDOMAIN. Friends are unaffected.
+- Open: plain `http://` reached the gateway with a key at the edge on the day of the build, so "Always Use HTTPS" must be on for the zone; the first nightly `pg-backup` run and oMLX's refusal of a wrong or deleted sub key were not observed.
+- A friend key made in the UI has no limits unless they are typed in: set 30 requests per minute and 2 parallel requests on every key.
 
 ## Review disposition
 
