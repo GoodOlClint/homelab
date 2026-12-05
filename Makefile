@@ -56,7 +56,7 @@ ifneq (,$(filter build rebuild plan ansible update,$(firstword $(MAKECMDGOALS)))
 endif
 
 # === Core Operations ===
-.PHONY: refresh k8s-seed k8s-apps k8s-smoke k8s-update plex-pbs-image flux-check flux-reconcile monitoring-users talos-plan talos-build talos-secrets talos-apply talos-bootstrap talos-close-join talos-rebuild-worker talos-print all apply plan init terraform-apply terraform-bootstrap inventory bootstrap ansible-bootstrap build rebuild rebuild-infisical data-volumes backup-jobs sdn-apply
+.PHONY: refresh k8s-seed k8s-apps k8s-smoke k8s-update plex-pbs-image flux-check flux-reconcile llm-gateway-adminmonitoring-users talos-plan talos-build talos-secrets talos-apply talos-bootstrap talos-close-join talos-rebuild-worker talos-print all apply plan init terraform-apply terraform-bootstrap inventory bootstrap ansible-bootstrap build rebuild rebuild-infisical data-volumes backup-jobs sdn-apply
 
 all: apply
 
@@ -189,6 +189,9 @@ flux-reconcile:
 	$(TALOS_GUARD)
 	@test -n "$(TREE)" || { echo "usage: make flux-reconcile TREE=<name from kubernetes/flux/apps/>"; exit 1; }
 	@flux --kubeconfig $(TALOS_KUBECONFIG) reconcile kustomization $(TREE) --with-source
+# LiteLLM admin UI and key API (ADR 0075): no Ingress exists, so this port-forward is the only way in; http://127.0.0.1:4000/ui
+llm-gateway-admin:
+	@KUBECONFIG=$(TALOS_KUBECONFIG) kubectl -n llm-gateway port-forward --address 127.0.0.1 svc/litellm 4000:4000
 k8s-seed:
 	$(TALOS_GUARD)
 	@$(K8S_PLAY) --tags seed$(if $(filter-out services,$(CLUSTER)), -e k8s_seed_cluster=$(CLUSTER),)
