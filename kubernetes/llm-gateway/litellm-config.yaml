@@ -16,6 +16,7 @@ general_settings:
   disable_error_logs: true
 
 litellm_settings:
+  default_key_generate_params: {rpm_limit: 30, max_parallel_requests: 2}
   callbacks: []
   success_callback: []
   failure_callback: []
