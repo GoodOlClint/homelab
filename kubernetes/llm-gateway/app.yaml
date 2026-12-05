@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: llm-gateway}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          # Major pinned: the data dir is a 17-format cluster.
+          image: ${REGISTRY}/docker.io/library/postgres:17
+          resources: {requests: {cpu: 100m, memory: 256Mi}}
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: TZ, value: "${TZ}"}
+            - {name: POSTGRES_USER, value: litellm}
+            - {name: POSTGRES_DB, value: litellm}
+            - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: llm-gateway-secrets, key: POSTGRES_PASSWORD}}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data, subPath: data}
+          readinessProbe: {exec: {command: [pg_isready, -U, litellm]}, initialDelaySeconds: 10, periodSeconds: 10}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: postgres}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: llm-gateway}
+spec: {selector: {app: postgres}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: llm-gateway
+  annotations: {secrets.infisical.com/auto-reload: "true"}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: litellm}}
+  template:
+    metadata: {labels: {app: litellm}}
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-postgres
+          image: ${REGISTRY}/docker.io/library/postgres:17
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+          command: [sh, -c, 'until pg_isready -h postgres -U litellm; do sleep 2; done']
+      containers:
+        - name: litellm
+          image: ${REGISTRY}/ghcr.io/berriai/litellm:v1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f
+          args: [--config, /app/config.yaml, --port, "4000"]
+          resources: {requests: {cpu: 250m, memory: 768Mi}}
+          ports: [{containerPort: 4000}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          envFrom:
+            - secretRef: {name: llm-gateway-secrets}
+          env:
+            - {name: LITELLM_MODE, value: PRODUCTION}
+            - {name: LITELLM_LOG, value: ERROR}
+          volumeMounts:
+            - {name: config, mountPath: /app/config.yaml, subPath: config.yaml, readOnly: true}
+          startupProbe: {httpGet: {path: /health/liveliness, port: 4000}, periodSeconds: 5, failureThreshold: 60}
+          readinessProbe: {httpGet: {path: /health/readiness, port: 4000}, periodSeconds: 15, timeoutSeconds: 5}
+          livenessProbe: {httpGet: {path: /health/liveliness, port: 4000}, periodSeconds: 30, timeoutSeconds: 5, failureThreshold: 4}
+      volumes:
+        - {name: config, configMap: {name: litellm-config}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: litellm, namespace: llm-gateway}
+spec: {selector: {app: litellm}, ports: [{port: 4000}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway-nginx, namespace: llm-gateway}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gateway-nginx}}
+  template:
+    metadata: {labels: {app: gateway-nginx}}
+    spec:
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101}
+      containers:
+        - name: nginx
+          image: ${REGISTRY}/docker.io/nginxinc/nginx-unprivileged:stable-alpine
+          resources: {requests: {cpu: 20m, memory: 32Mi}}
+          ports: [{containerPort: 8080, name: public}, {containerPort: 8081, name: upstream}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: public, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf, readOnly: true}
+            - {name: upstream, mountPath: /etc/nginx/conf.d/upstream.conf, subPath: upstream.conf, readOnly: true}
+          readinessProbe: {httpGet: {path: /healthz, port: 8081}, periodSeconds: 15}
+          livenessProbe: {httpGet: {path: /healthz, port: 8081}, initialDelaySeconds: 10, periodSeconds: 30}
+      volumes:
+        - {name: public, configMap: {name: gateway-nginx-public}}
+        - {name: upstream, configMap: {name: gateway-nginx-upstream}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: llm-gateway-public, namespace: llm-gateway}
+spec: {selector: {app: gateway-nginx}, ports: [{port: 8080, targetPort: public}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: llm-gateway-upstream, namespace: llm-gateway}
+spec: {selector: {app: gateway-nginx}, ports: [{port: 8081, targetPort: upstream}]}

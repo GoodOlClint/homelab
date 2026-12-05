@@ -21,6 +21,7 @@ resources:
   - apps/ceph-csi.yaml
   - apps/authentik-ext.yaml
   - apps/fleetdm.yaml
+  - apps/llm-gateway.yaml
   - apps/ci-reaper.yaml
 patches:
   # A Kustomization may only reference sources and secrets in its own namespace (ADR 0048).

@@ -1,0 +1,16 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: llm-gateway, namespace: flux-system}
+spec:
+  interval: 10m
+  path: ./kubernetes/llm-gateway
+  prune: false
+  sourceRef: {kind: GitRepository, name: homelab}
+  serviceAccountName: flux-llm-gateway
+  postBuild:
+    substituteFrom: [{kind: ConfigMap, name: cluster-bindings}]
+    substitute: {NS: llm-gateway, PG_USER: litellm, PG_SECRET: llm-gateway-secrets, BACKUP_ID: llm-gateway-postgres, SCHEDULE: "30 2 * * *"}
+  healthChecks:
+    - {apiVersion: apps/v1, kind: Deployment, name: postgres, namespace: llm-gateway}
+    - {apiVersion: apps/v1, kind: Deployment, name: litellm, namespace: llm-gateway}
+    - {apiVersion: apps/v1, kind: Deployment, name: gateway-nginx, namespace: llm-gateway}
