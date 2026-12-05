@@ -65,6 +65,7 @@
     - fleetdm
     - jellyfin
     - llm
+    - llm-gateway
     - mcp
     - github-runner
   register: _infisical_nested

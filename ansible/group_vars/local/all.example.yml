@@ -4,5 +4,8 @@
 # Override default timezone for Docker containers (default: America/Chicago)
 # timezone: "America/New_York"
 
+# oMLX base URL the llm-gateway tree proxies to (ADR 0075); rendered into the cluster-bindings ConfigMap as OMLX_URL.
+# omlx_url: "http://<studio address>:8000"
+
 # PBS offsite (B2) bindings: pbs_offsite and pbs_offsite_push. Field reference and placeholders are
 # in ansible/roles/proxmox_backup/defaults/main.yml.

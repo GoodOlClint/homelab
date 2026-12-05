@@ -11,6 +11,7 @@ data:
   PBS_REPOSITORY: "backup@pbs!backup-token@proxmox-backup.{{ service_domain }}:synology"
   ADGUARD: "{{ network_data.dns_server.dns_ipv4 }}"
   BIND: "{{ network_data.dns_server.bind_ipv4 }}"
+  OMLX_URL: "{{ omlx_url | default('http://omlx-unset.invalid:8000') }}"
   SYNOLOGY: "{{ synology_host }}"
   SYNOLOGY_STORAGE: "{{ synology_storage_host }}"
   SYNOLOGY_SNMP_COMMUNITY: "{{ synology_snmp_community }}"

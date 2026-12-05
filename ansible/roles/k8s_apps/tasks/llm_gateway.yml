@@ -1,0 +1,15 @@
+---
+# omlx_sub_key is operator-entered at /llm-gateway (ADR 0075) and never generated here.
+- name: llm-gateway secrets
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/generate_secret.yml"
+  vars:
+    secret_key: "{{ sk.key }}"
+    secret_gen_cmd: "{{ sk.cmd }}"
+    secret_comment: "LLM gateway: {{ sk.comment }}"
+    secret_infisical_path: /llm-gateway
+    secret_dict_path: llm_gateway
+  loop:
+    - {key: master_key, cmd: "printf 'sk-%s' \"$(openssl rand -hex 32)\"", comment: LiteLLM master key (admin API and UI; must begin sk-)}
+    - {key: salt_key, cmd: openssl rand -hex 32, comment: LiteLLM salt key (encrypts stored credentials; never rotate once keys exist)}
+    - {key: postgres_password, cmd: openssl rand -hex 24, comment: Postgres password of the litellm user (also the pg-backup CronJob)}
+  loop_control: {loop_var: sk, label: "{{ sk.key }}"}

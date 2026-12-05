@@ -26,7 +26,7 @@ OUTPUT_FILE="$REPO_ROOT/ansible/group_vars/secrets.sops.yml"
 # any stray keys get captured rather than silently dropped).
 FOLDERS=(shared monitoring plex plex-services homepage docker vps
          pfsense pbs infrastructure github-runner control talos
-         authentik authentik-ext jellyfin)
+         authentik authentik-ext jellyfin llm-gateway)
 
 if [ ! -x "$VENV_PYTHON" ]; then
     echo "ERROR: .venv not found. Run: make init"
