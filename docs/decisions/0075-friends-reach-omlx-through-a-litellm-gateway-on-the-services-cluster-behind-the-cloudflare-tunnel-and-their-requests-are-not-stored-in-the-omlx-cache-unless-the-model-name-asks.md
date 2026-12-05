@@ -1,6 +1,6 @@
 # ADR 0075 — Friends reach oMLX through a LiteLLM gateway on the services cluster behind the Cloudflare tunnel, and their requests are not stored in the oMLX cache unless the model name asks
 
-- **Status:** Proposed
+- **Status:** Accepted (operator, 2026-12-05)
 - **Date:** 2026-12-05
 - **Deciders:** operator + agent
 - **Context source:** operator session 2026-12-05 ("a simple proxy interface to allow my friends to use oMLX on my network … exposed via cloudflare tunnel and support me provisioning accounts"); plan: [docs/llm-friend-gateway-plan.md](../llm-friend-gateway-plan.md); builds on [ADR 0031](0031-a-three-node-talos-kubernetes-cluster-becomes-the-services-plane-and-the-bootstrap-tier-stays-on-proxmox.md) (services plane), [ADR 0035](0035-p4a-traefik-ingress-on-one-lb-ip-with-a-wildcard-internal-cert-the-infisical-kubernetes-operator-is-the-secret-path-and-homepage-is-the-first-zot-templated-ref.md) (secret path), [ADR 0048](0048-flux-reconciles-the-kubernetes-services-plane-from-the-repo-replacing-the-kubernetes-shell-deploy-layer-in-app-configuration-is-ansible-and-the-talos-lifecycle-stays-on-talos-sh.md) (Flux)

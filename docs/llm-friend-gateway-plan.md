@@ -1,6 +1,6 @@
 # Friend gateway for oMLX: change plan
 
-- **Status:** Proposed 2026-12-05, awaiting operator review
+- **Status:** Approved by the operator 2026-12-05; build in progress
 - **Decision record:** [ADR 0075](decisions/0075-friends-reach-omlx-through-a-litellm-gateway-on-the-services-cluster-behind-the-cloudflare-tunnel-and-their-requests-are-not-stored-in-the-omlx-cache-unless-the-model-name-asks.md)
 
 ## Goal
@@ -82,11 +82,11 @@ Estimate: about a day and a half of agent time plus 30 minutes of operator hand 
 - Moving the tunnel routes into Terraform (lever 5 in `operator-hand-steps.md`). Worth doing, separately.
 - Any change to VM 240 or its Caddy.
 
-## Open for the operator at review
+## Decided at review (2026-12-05)
 
-1. The list of oMLX models to expose, and whether any oMLX profile (for example a thinking variant) should be published as its own name.
-2. The public hostname and which of the two public zones it lives in.
-3. The proposed limits: 4 concurrent requests for all friends together (Design 2), 30 requests per minute and 2 parallel requests per key (Design 5).
+1. One model is published: `Qwen4-35B-A3B-o8e-MTP`, as itself and as `Qwen4-35B-A3B-o8e-MTP:cache`. No profile gets its own name yet.
+2. The public hostname is the label `litellm` in the operator's `.cloud` public zone. The full name is a binding and stays out of tracked files.
+3. Limits as proposed: 4 concurrent requests for all friends together, 30 requests per minute and 2 parallel requests per key.
 
 ## Review disposition
 
