@@ -31,13 +31,13 @@
       "datasourceTemplate": "docker"
     },
     {
-      "description": "Versions in Ansible role defaults marked with a `# renovate: datasource=<ds> depName=<name>` line directly above them. The AdGuard Home tarball pin (#10) is one: its PR must also carry the new sha256 in adguard_checksum, which the download verifies.",
+      "description": "Versions in Ansible role defaults marked with a `# renovate: datasource=<ds> depName=<name>` line directly above them. A `<name>_checksum: sha256:<hex>` line directly below the version is updated in the same PR when the datasource is github-release-attachments, which reads the hash from the release's checksum file (the AdGuard Home tarball pin, #10).",
       "customType": "regex",
       "managerFilePatterns": [
         "/^ansible/roles/.+/defaults/main\\.ya?ml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n[a-z_]+_version: \"?(?<currentValue>[^\"\\s]+)\"?"
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n[a-z_]+_version: \"?(?<currentValue>[^\"\\s]+)\"?(?:\\n[a-z_]+_checksum: sha256:(?<currentDigest>[a-f0-9]{64}))?"
       ]
     }
   ],

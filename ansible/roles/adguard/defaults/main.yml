@@ -1,8 +1,8 @@
 ---
 # Pinned + checksummed (ADR 0016 shape); downloaded only when the installed binary reports
-# another version, and the copy restarts the service. A version bump must bring the new
-# tarball's sha256 with it, or the download fails loudly on the resolvers.
-# renovate: datasource=github-releases depName=AdguardTeam/AdGuardHome
+# another version, and the copy restarts the service. The checksum line must stay directly
+# below the version line: renovate rewrites both from the release's checksums.txt.
+# renovate: datasource=github-release-attachments depName=AdguardTeam/AdGuardHome
 adguard_version: v1.0.1
 adguard_checksum: sha256:5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4
 adguard_installed_version: "{{ (_adguard_installed.stdout | default('')) | regex_search('v[0-9.]+') }}"
