@@ -102,6 +102,13 @@
   delay: 5
   tags: [authentik, deploy]
 
+# The 10 GB rootfs holds two server images at most; a third fails the pull with "no space left on device".
+- name: Remove images no container uses
+  community.docker.docker_prune:
+    images: true
+    images_filters: {dangling: false}
+  tags: [authentik, deploy]
+
 - name: PBS dump script
   ansible.builtin.template:
     src: authentik_pbs_backup.sh.j2
