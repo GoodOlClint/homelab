@@ -3,8 +3,8 @@
 # another version, and the copy restarts the service. The checksum line must stay directly
 # below the version line: renovate rewrites both from the release's checksums.txt.
 # renovate: datasource=github-release-attachments depName=AdguardTeam/AdGuardHome
-adguard_version: v1.0.1
-adguard_checksum: sha256:5e5fefff5b3126b38d5669d8a3b60b3f65d5ad94ba7464f84dd9737d8c3cc2f4
+adguard_version: v1.0.2
+adguard_checksum: sha256:65272303eebdbf85f12a752e3c6e779c2761aa77f98ee03f9ff20134314fec2c
 adguard_installed_version: "{{ (_adguard_installed.stdout | default('')) | regex_search('v[0-9.]+') }}"
 _adguard_needs_install: "{{ adguard_installed_version != adguard_version }}"
 # Bootstrap mode flag (skips local zone DNS test during bootstrap)
