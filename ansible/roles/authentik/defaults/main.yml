@@ -5,7 +5,7 @@
 authentik_base_dir: /opt/authentik
 authentik_host: "auth.{{ service_domain }}"
 # renovate: datasource=docker depName=ghcr.io/goauthentik/server
-authentik_version: "2026.8.7"
+authentik_version: "2026.11.0"
 authentik_image: "ghcr.io/goauthentik/server:{{ authentik_version }}"
 authentik_postgres_image: "postgres:17"
 authentik_caddy_image: "caddy:latest"
