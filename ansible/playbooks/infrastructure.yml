@@ -101,6 +101,8 @@
 - name: "Phase 1: Configure AdGuard VM"
   hosts: adguard
   become: true
+  # One resolver at a time: the restart handler flushes per batch, so the pair never restarts together.
+  serial: 1
   vars_files:
     - ../group_vars/all.yml
   pre_tasks:

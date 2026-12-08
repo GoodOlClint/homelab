@@ -29,3 +29,10 @@
   ansible.builtin.systemd:
     name: adguardhome
     state: restarted
+
+- name: Wait for adguardhome on :53 after the restart
+  ansible.builtin.wait_for:
+    port: 53
+    host: 127.0.0.1
+    timeout: 60
+  listen: Restart adguardhome
