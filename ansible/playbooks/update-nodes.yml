@@ -220,6 +220,15 @@
                      if _uncordon_back.results | rejectattr('rc', 'equalto', 0) | list | length > 0
                      else 'every Talos guest on ' ~ inventory_hostname ~ ' was uncordoned' }}
 
+        - name: Record the HA resources on this node
+          ansible.builtin.shell: |
+            set -o pipefail
+            ha-manager status | grep "({{ inventory_hostname }}, " || true
+          args:
+            executable: /bin/bash
+          register: _ha_before
+          changed_when: false
+
         - name: Enter HA node maintenance
           ansible.builtin.command: ha-manager crm-command node-maintenance enable {{ inventory_hostname }}
           changed_when: true
@@ -288,6 +297,16 @@
       delay: 10
       changed_when: true
       when: "'(maintenance mode' in _rejoined.stdout"
+
+    # A CT comes back by restart migration, which drops the guest play's SSH session if it is still under way.
+    - name: Wait for the HA resources to return to this node
+      ansible.builtin.command: ha-manager status
+      register: _ha_back
+      until: _ha_before.stdout_lines | default([]) | difference(_ha_back.stdout_lines) | length == 0
+      retries: 60
+      delay: 10
+      changed_when: false
+      when: _maint_off is not skipped and not ansible_check_mode
 
     - name: Uncordon the Talos guests
       ansible.builtin.command: kubectl --kubeconfig {{ item.kubeconfig }} uncordon {{ item.name }}
