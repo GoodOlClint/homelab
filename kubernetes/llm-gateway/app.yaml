@@ -51,7 +51,7 @@ spec:
           command: [sh, -c, 'until pg_isready -h postgres -U litellm; do sleep 2; done']
       containers:
         - name: litellm
-          image: ${REGISTRY}/ghcr.io/berriai/litellm:1.112.3@sha256:316c6ca078b508527a05db43293262aef49b13b1e018259c7628bfc9f5c25799
+          image: ${REGISTRY}/ghcr.io/berriai/litellm:1.113.3@sha256:64fa7b0363586fbf7bb4498d602cc41fe1b9419d2dda0851a3ff269ff11a3dbb
           args: [--config, /app/config.yaml, --port, "4000"]
           resources: {requests: {cpu: 250m, memory: 768Mi}}
           ports: [{containerPort: 4000}]
