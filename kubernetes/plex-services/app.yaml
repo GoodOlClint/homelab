@@ -380,7 +380,9 @@ spec:
       securityContext: {runAsUser: 2010, runAsGroup: 2000, fsGroup: 2000, fsGroupChangePolicy: OnRootMismatch}
       containers:
         - name: recyclarr
-          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:9
+          # Pinned to a patch version: its SQLite schema migrates forward only, and a
+          # floating tag left nodes on different cached versions.
+          image: ${REGISTRY}/ghcr.io/recyclarr/recyclarr:9.1.0
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: TZ, value: "${TZ}"}
