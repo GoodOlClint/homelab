@@ -20,13 +20,13 @@
       "datasourceTemplate": "docker"
     },
     {
-      "description": "Container image pins in the cluster manifests (the OpenObserve schema pin moved here with P4b, ADR 0036). CONSTRAINT: the literal `${REGISTRY}` must stay in every tracked image ref — Flux substitutes it from cluster-bindings at reconcile time (ADR 0048) and this regex keys on it; a manifest carrying the registry name literally is both a public-repo leak and invisible to renovate.",
+      "description": "Container image pins in the cluster manifests (the OpenObserve schema pin moved here with P4b, ADR 0036). Every file directly in a tree is read, not only app.yaml; the generated Flux components manifest sits one level deeper and belongs to the flux manager. CONSTRAINT: the literal `${REGISTRY}` must stay in every image ref on the services cluster: Flux substitutes it from cluster-bindings at reconcile time (ADR 0048), and a manifest carrying the registry name literally is a public-repo leak. Refs with no registry prefix (the CI cluster's dind, the reaper's alpine) are tracked too.",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^kubernetes/.+/app\\.ya?ml$/"
+        "/^kubernetes/[^/]+/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
-        "image:\\s*\\$\\{REGISTRY\\}/(?<depName>[^:\\s]+):(?<currentValue>[^\\s\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+        "image:\\s*(?:\\$\\{REGISTRY\\}/)?(?<depName>[^:\\s{}$]+):(?<currentValue>[^\\s\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker"
     },
@@ -52,6 +52,34 @@
       ],
       "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<prerelease>rc\\d+))?-amd64$",
       "allowedVersions": "!/-rc\\d+-amd64$/"
+    },
+    {
+      "description": "Built and pushed to the cluster registry by make plex-pbs-image; it exists on no public registry.",
+      "matchPackageNames": [
+        "homelab/proxmox-backup-client"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "hotio tags SABnzbd as 'release-<version>', which default docker versioning cannot order.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/hotio/sabnzbd"
+      ],
+      "versioning": "regex:^release-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "nginx and busybox publish stable releases on even minors only; odd minors are mainline or unstable and are never proposed.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "docker.io/nginxinc/nginx-unprivileged",
+        "public.ecr.aws/docker/library/busybox"
+      ],
+      "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+(-alpine)?$/"
     },
     {
       "description": "The ansible-galaxy manager passes the uptime_kuma collection's git URL to github-tags, which takes owner/repo.",
@@ -80,7 +108,11 @@
       "matchFileNames": [
         "kubernetes/authentik/**",
         "kubernetes/fleetdm/**",
-        "kubernetes/*/app.yaml"
+        "kubernetes/*/app.yaml",
+        "kubernetes/games/**",
+        "kubernetes/pg-backup/**",
+        "kubernetes/mysql-backup/**",
+        "kubernetes/ci-reaper/**"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -143,10 +175,11 @@
       "groupName": null
     },
     {
-      "description": "Postgres major versions need a dump and restore, not a tag bump; they are planned by hand.",
+      "description": "Postgres major versions need a dump and restore, not a tag bump; they are planned by hand. MySQL stays on the 8.4 LTS line (ADR 0065).",
       "matchPackageNames": [
         "postgres",
-        "docker.io/library/postgres"
+        "docker.io/library/postgres",
+        "docker.io/library/mysql"
       ],
       "matchUpdateTypes": [
         "major"
