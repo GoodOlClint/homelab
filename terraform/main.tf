@@ -22,6 +22,8 @@ module "vms" {
   vm_configurations = local.vm_configurations
   unprotect         = var.unprotect
 
+  data_volume_holder_vmid = local.data_volume_holder_vmid
+
   # Cloud-init settings
   virtual_machine_username      = var.virtual_machine_username
   virtual_machine_password_hash = var.virtual_machine_password_hash

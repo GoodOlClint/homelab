@@ -244,6 +244,8 @@ variable "backup_jobs" {
     storage  = string                       # PVE storage id (backup-finalize registers "pbs")
     vmids    = optional(list(string), null) # explicit guest VMIDs (null with all=true = everything)
     all      = optional(bool, false)
+    fleet    = optional(bool, false)      # every Terraform-defined guest with a static vm_id, minus exclude
+    exclude  = optional(list(string), []) # VMIDs dropped from a fleet job
     mode     = optional(string, "snapshot")
     # protected backups are exempt from pruning AND datastore retention —
     # default-on would grow storage until it fills. Reserve for deliberately
@@ -258,12 +260,15 @@ variable "backup_jobs" {
   default = {}
 
   validation {
-    condition     = alltrue([for j in var.backup_jobs : (j.all || (j.vmids != null && length(j.vmids) > 0))])
-    error_message = "each backup job needs vmids or all=true — an empty job silently backs up nothing."
+    condition = alltrue([
+      for j in var.backup_jobs :
+      (j.vmids != null && length(j.vmids) > 0 ? 1 : 0) + (j.all ? 1 : 0) + (j.fleet ? 1 : 0) == 1
+    ])
+    error_message = "each backup job needs exactly one selection: a non-empty vmids list, all=true, or fleet=true (bpg declares all and vmid conflicting; an empty job silently backs up nothing)."
   }
 
   validation {
-    condition     = alltrue([for j in var.backup_jobs : !(j.all && j.vmids != null)])
-    error_message = "all=true and vmids are mutually exclusive (bpg declares them conflicting)."
+    condition     = alltrue([for j in var.backup_jobs : j.fleet || length(j.exclude) == 0])
+    error_message = "exclude only applies to fleet=true jobs."
   }
 }
