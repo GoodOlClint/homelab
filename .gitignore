@@ -173,6 +173,9 @@ pkg/
 # Infisical DR backup (plaintext secrets — never commit)
 infisical-backup.yml
 
+# Local copies of the age-encrypted DR bundle (scripts/dr_bundle.sh)
+dr-bundles/
+
 # MemPalace local state (per-checkout taxonomy/wing config)
 entities.json
 mempalace.yaml

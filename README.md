@@ -596,6 +596,9 @@ All `ansible-*` targets support `TAGS=<tag>` to filter by play-level tags (e.g.,
 |--------|-------------|
 | `infisical-seed` | Migrate secrets from SOPS to Infisical |
 | `infisical-backup` | Export Infisical secrets to SOPS format |
+| `dr-bundle` | Age-encrypted bundle of the workstation-only rebuild files, shipped to the off-site DR bucket (see `docs/disaster-recovery.md`) |
+| `dr-bundle-verify` | Decrypt a bundle (`FILE=`) and check its manifest |
+| `dr-bundle-schedule` | Install the nightly launchd job for `dr-bundle` |
 | `infisical-restore` | Restore the vault from its newest PBS `databases/infisical` dump (ADR 0039; the dump also carries the vault's Caddy key + cert since ADR 0042, so a restored vault verifies at once); `HOST=`/`DIR=` point it at a throwaway stack for a rehearsal |
 | `refresh-identity` | Refresh Infisical machine identity credentials |
 | `plex-token` | Retrieve Plex authentication token |

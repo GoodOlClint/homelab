@@ -452,7 +452,7 @@ vps-rotate-keys:
 	  ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventory/vps.yaml ansible/playbooks/vps-rotate-keys.yml -e "ansible_host=$$VPS_IP"
 
 # === Secrets Management ===
-.PHONY: infisical-seed infisical-backup infisical-restore refresh-identity plex-token
+.PHONY: infisical-seed infisical-backup infisical-restore refresh-identity plex-token dr-bundle dr-bundle-verify dr-bundle-schedule
 
 # Restore Infisical from backup (disaster recovery)
 infisical-seed:
@@ -464,6 +464,25 @@ infisical-seed:
 # previous export preserved at .bak). Restores via make infisical-seed.
 infisical-backup:
 	@bash scripts/infisical_backup.sh
+
+# Total-loss bundle (docs/disaster-recovery.md): refresh the Infisical export, tar the
+# workstation-only rebuild files, age-encrypt, ship to the DR bucket when ~/.config/homelab-dr/b2.env exists.
+dr-bundle:
+	@bash scripts/dr_bundle.sh
+
+# FILE= bundle to decrypt and check against its manifest (identity: SOPS_AGE_KEY_FILE, or IDENTITY=)
+dr-bundle-verify:
+	@test -n "$(FILE)" || { echo "usage: make dr-bundle-verify FILE=<bundle> [IDENTITY=<age key file>]"; exit 2; }
+	@bash scripts/dr_bundle.sh --verify "$(FILE)" $(if $(IDENTITY),--identity "$(IDENTITY)")
+
+# Install the nightly launchd agent for dr-bundle (03:30, log in ~/Library/Logs).
+DR_LABEL := com.homelab.dr-bundle
+dr-bundle-schedule:
+	@mkdir -p "$$HOME/Library/LaunchAgents" "$$HOME/Library/Logs"
+	@sed -e "s|@REPO@|$(CURDIR)|g" -e "s|@HOME@|$$HOME|g" -e "s|@LABEL@|$(DR_LABEL)|g" scripts/dr-bundle.plist.tmpl > "$$HOME/Library/LaunchAgents/$(DR_LABEL).plist"
+	@launchctl bootout "gui/$$(id -u)/$(DR_LABEL)" 2>/dev/null || true
+	@launchctl bootstrap "gui/$$(id -u)" "$$HOME/Library/LaunchAgents/$(DR_LABEL).plist"
+	@echo "installed $(DR_LABEL): nightly 03:30, log ~/Library/Logs/homelab-dr-bundle.log"
 
 # Restore the newest PBS databases/infisical dump into a stack (ADR 0039 DR path).
 # HOST= (default: the inventory's infisical) DIR= (default /opt/infisical; an
@@ -514,6 +533,7 @@ validate:
 	@$(VENV_PYTHON) scripts/test_github_agent_mcp.py
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_pbs_cache_paths.py
 	@bash scripts/test_security_guardrails.sh
+	@bash scripts/test_dr_bundle.sh
 	@! grep -rnE "from-literal=|(echo|printf '%s') '\{\{[^}]*(password|secret|token|private_key)" ansible/roles ansible/tasks ansible/playbooks kubernetes scripts || { echo "secret on argv (#17): use stdin: / --value-stdin"; exit 1; }
 	@echo "argv-secrets: none"
 	@$(MAKE) -s -n vps-deploy | grep -q 'VPS_IP=$$(cd terraform' && echo "vps-deploy: IP resolved in-recipe"
