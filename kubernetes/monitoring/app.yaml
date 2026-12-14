@@ -426,7 +426,7 @@ spec:
     spec:
       containers:
         - name: uptime-kuma
-          image: ${REGISTRY}/docker.io/louislam/uptime-kuma:2.5.9
+          image: ${REGISTRY}/docker.io/louislam/uptime-kuma:2.5.13
           resources: {requests: {cpu: 50m, memory: 128Mi}}
           ports: [{containerPort: 3001}]
           # Node ignores the system trust store; without the root every Homelab-CA row reads SELF_SIGNED_CERT_IN_CHAIN.
