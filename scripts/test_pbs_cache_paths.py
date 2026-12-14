@@ -49,7 +49,8 @@ def run(entries, device="/dev/vdb"):
 
 
 def main():
-    entries = [{"datastore": f"ds{i}", "cache_path": p} for i, (p, _) in enumerate(CASES)]
+    entries = [{"datastore": f"ds{i}", "cache_path": p, "scope": "fleet"} for i, (p, _) in enumerate(CASES)]
+    entries.append({"datastore": "other-scope", "cache_path": "/mnt/old", "scope": "tenant-x"})
     problems = run(entries)
     for i, (path, ok) in enumerate(CASES):
         hit = [m for m in problems if m.startswith(f"ds{i}: ")]

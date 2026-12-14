@@ -66,7 +66,11 @@ What the operator does, one datastore at a time:
 5. Re-add the job schedules if step 1 removed them, run one pull or push sync, and confirm the snapshot counts match what the bucket held.
 6. Delete the old cache directory under `/mnt` once the new store reads cleanly.
 
-Unverified: whether `datastore create --reuse-datastore true` accepts a bucket whose datastore was removed by step 2. If PBS leaves the in-use marker in the bucket, the create fails and the role cannot recover (it never passes `--overwrite-in-use`); the operator then runs the same create once by hand with `--overwrite-in-use true`, then reruns the role. Rehearse on the scratch bucket first.
+Verified on the fleet store, 2026-12-14 (PBS 4): after `datastore remove <name> --keep-job-configs true`, `datastore create ... --reuse-datastore true` on the new path succeeds with no `--overwrite-in-use`, the kept sync, prune and verify jobs work unchanged, and a sync finds every group present. The cache refills on demand (about 370 MB after the re-add against 6.4 GB before).
+
+The adopt path in step 4 needs the store's `b2_<datastore>_secret_key` in Infisical `/pbs-offsite`. When that key was never entered (a hand-made endpoint), create the cache directory (`backup:backup`, `0750`) and run the role's own create command by hand on the PBS host; the endpoint already holds the key. A plain role run afterwards reports no change.
+
+The cache-path rule holds only the scope a run converges (the fleet run checks fleet stores, a tenant run checks that tenant), so a tenant store still on an old path does not block the fleet move.
 
 ## Cutover (live adoption)
 
