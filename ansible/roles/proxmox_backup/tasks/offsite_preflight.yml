@@ -130,18 +130,52 @@
           {%- if tok_exists and rem is none -%}{%- set _ = p.append('push: token ' ~ tok ~ ' exists but remote ' ~ pp.remote.name ~ ' does not (its secret is lost; delete the token by hand)') -%}{%- endif -%}
           {%- set k = _off_live.enckeys | selectattr('id', 'equalto', pp.key) | first | default(none) -%}
           {%- if k is not none and (k.get('fingerprint', '') | lower | replace(':', '')) != (secrets.pbs.pbs_b2_sync_encryption_key_fingerprint | lower | replace(':', '')) -%}{%- set _ = p.append('push: sync key ' ~ pp.key ~ ' on PBS has a different fingerprint than /pbs records') -%}{%- endif -%}
-          {%- for j in pp.jobs -%}
-          {%- set sj = _off_live.sync | selectattr('id', 'equalto', j.id) | first | default(none) -%}
-          {%- if sj is not none -%}
-          {%- if sj.get('sync-direction') != 'push' or sj.get('store') != pp.source_store or sj.get('remote') != pp.remote.name or sj.get('remote-store') != j.store
-                 or sj.get('ns') != j.ns or sj.get('remote-ns') != j.remote_ns or sj.get('group-filter') or (sj.get('associated-key') or []) | reject('equalto', pp.key) | list
-                 or (pp.owner is not none and sj.get('owner') != pp.owner) or (sj.get('max-depth') | string) != (j.max_depth | string)
-                 or (sj.get('encrypted-only', false) | bool) or (sj.get('remove-vanished', false) | bool)
-                 or sj.get('active-encryption-key') != pp.key
-                 or (sj.get('verified-only', false) | bool) or sj.get('transfer-last') -%}
-          {%- set _ = p.append(j.id ~ ': existing sync job is not the push of ' ~ j.ns ~ ' to ' ~ j.store ~ ' with active key ' ~ pp.key ~ ' (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, active-encryption-key, verified-only, transfer-last)') -%}
-          {%- endif -%}
-          {%- endif -%}
-          {%- endfor -%}
           {%- endif -%}
           {{ p }}
+
+    - name: Read the push source namespaces
+      ansible.builtin.command: proxmox-backup-debug api get /admin/datastore/{{ _off_push.source_store }}/namespace --output-format json
+      register: _off_src_ns
+      changed_when: false
+      check_mode: false
+      when: _off_push.jobs | default([]) | selectattr('encrypted_only') | list | length > 0
+
+    - name: Read the snapshots of the namespaces an encrypted-only push job covers
+      ansible.builtin.command: >-
+        proxmox-backup-debug api get /admin/datastore/{{ _off_push.source_store }}/snapshots
+        {{ ('--ns ' ~ item) if item else '' }} --output-format json
+      loop: >-
+        {%- set out = [] -%}
+        {%- for j in _off_push.jobs | default([]) | selectattr('encrypted_only') -%}
+        {%- for s in (_off_src_ns.stdout | default('[]', true) | from_json) | map(attribute='ns') -%}
+        {%- set suffix = s[(j.ns | length):] | trim('/') -%}
+        {%- if (j.ns == '' or s == j.ns or s.startswith(j.ns ~ '/')) and (j.max_depth is none or (suffix.split('/') | length if suffix else 0) <= (j.max_depth | int)) and s not in out -%}
+        {%- set _ = out.append(s) -%}
+        {%- endif -%}
+        {%- endfor -%}
+        {%- endfor -%}
+        {{ out }}
+      register: _off_snap_reads
+      changed_when: false
+      check_mode: false
+      when: _off_src_ns is not skipped
+
+    - name: Collect the source snapshots
+      ansible.builtin.set_fact:
+        _off_src_snaps: >-
+          {%- set d = {} -%}
+          {%- for r in (_off_snap_reads.results | default([])) if r.stdout is defined -%}
+          {%- set _ = d.update({r.item: (r.stdout or '[]') | from_json}) -%}
+          {%- endfor -%}
+          {{ d }}
+
+    - name: Check the push jobs
+      ansible.builtin.include_tasks: offsite_push_checks.yml
+      when: _off_push | length > 0
+
+    - name: Reject push jobs that differ from live PBS jobs or would skip unencrypted snapshots
+      ansible.builtin.assert:
+        that: _off_push_problems | length == 0
+        fail_msg: "Offsite preflight failed, nothing was changed: {{ _off_push_problems | join(' | ') }}"
+        quiet: true
+      when: _off_push | length > 0

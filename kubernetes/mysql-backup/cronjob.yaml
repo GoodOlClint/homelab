@@ -30,11 +30,13 @@ spec:
               imagePullPolicy: IfNotPresent
               resources: {requests: {cpu: 50m, memory: 128Mi}}
               # The trailing snapshot list is the verification signal: judge this lane by snapshot recency in the log, never by exit code.
-              command: [sh, -ec, 'proxmox-backup-client namespace create databases 2>/dev/null || true; proxmox-backup-client backup ${BACKUP_ID}.pxar:/backups --ns databases --backup-id ${BACKUP_ID}; proxmox-backup-client snapshot list --ns databases | tail -5']
+              command: [sh, -ec, 'proxmox-backup-client key show /etc/pbs-client/encryption-key.json >/dev/null; proxmox-backup-client namespace create databases 2>/dev/null || true; proxmox-backup-client backup ${BACKUP_ID}.pxar:/backups --ns databases --backup-id ${BACKUP_ID} --keyfile /etc/pbs-client/encryption-key.json --crypt-mode encrypt; proxmox-backup-client snapshot list --ns databases | tail -5']
               env:
                 - {name: PBS_REPOSITORY, value: "${PBS_REPOSITORY}"}
                 - {name: PBS_PASSWORD, valueFrom: {secretKeyRef: {name: pbs-secrets, key: PBS_PASSWORD}}}
               volumeMounts:
                 - {name: backups, mountPath: /backups, subPath: data}
+                - {name: pbs-client-key, mountPath: /etc/pbs-client, readOnly: true}
           volumes:
             - {name: backups, persistentVolumeClaim: {claimName: backups}}
+            - {name: pbs-client-key, secret: {secretName: pbs-client-key, defaultMode: 0400}}

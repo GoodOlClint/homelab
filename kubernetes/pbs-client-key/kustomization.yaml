@@ -1,0 +1,4 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Included by ../pg-backup and ../mysql-backup; a tree supplies NS through its Flux Kustomization's postBuild.substitute.
+resources: [infisicalsecret.yaml]

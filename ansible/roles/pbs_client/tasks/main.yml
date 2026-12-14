@@ -58,6 +58,23 @@
     - backup
     - config
 
+- name: Write the client encryption key from the secrets fact
+  ansible.builtin.copy:
+    content: "{{ secrets.pbs.pbs_client_encryption_key }}"
+    dest: "{{ pbs_client_keyfile }}"
+    mode: '0600'
+    owner: root
+    group: root
+  no_log: true
+  when:
+    - pbs_client_keyfile_from_secrets | bool
+    - ((secrets.pbs | default({})).pbs_client_encryption_key | default('')) | length > 0
+  tags:
+    - pbs_client
+    - pbs
+    - backup
+    - config
+
 - name: Verify PBS connection
   ansible.builtin.shell: |
     set -o pipefail

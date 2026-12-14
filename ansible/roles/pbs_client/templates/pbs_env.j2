@@ -3,6 +3,7 @@
 # Example: . /etc/proxmox-backup/pbs-client.env && proxmox-backup-client snapshot list
 
 export PBS_REPOSITORY="{{ pbs_username }}!{{ pbs_token_name }}@{{ pbs_server_host }}:{{ pbs_datastore }}"
+export PBS_KEYFILE="{{ pbs_client_keyfile }}"
 
 # Agent values are grep-extracted, never sourced: they render unquoted and a
 # '$' in any secret breaks the sourcing shell.

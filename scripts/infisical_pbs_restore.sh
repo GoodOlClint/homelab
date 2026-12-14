@@ -10,8 +10,8 @@
 #             docker-compose.yml a throwaway stack is written there (rehearsal).
 #   SNAPSHOT  host/infisical/<rfc3339> (default: newest in the namespace)
 #
-# PBS credentials come from secrets.sops.yml (the vault is down while it is being
-# restored, so Infisical itself cannot be the source); the encryption material in
+# PBS credentials and the client encryption key come from secrets.sops.yml (the vault is down
+# while it is being restored, so Infisical itself cannot be the source); the encryption material in
 # the dump must match bootstrap.sops.yml or the restored rows are unreadable.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -32,12 +32,13 @@ inv() { "$VENV_PYTHON" -c "import yaml,sys; print(yaml.safe_load(open('$INVENTOR
 HOST="${HOST:-$(inv infisical)}"
 PBS_HOST="proxmox-backup.$("$VENV_PYTHON" -c "import yaml; print(yaml.safe_load(open('$REPO_ROOT/network-data/vlans.yaml'))['service_domain'])")"
 PBS_PASSWORD=$(sops -d --extract '["secrets"]["shared"]["pbs_backup_token"]' "$SOPS_FILE")
+PBS_CLIENT_KEY=$(sops -d --extract '["secrets"]["pbs"]["pbs_client_encryption_key"]' "$SOPS_FILE")
 ENCRYPTION_KEY=$(sops -d --extract '["bootstrap"]["infisical_encryption_key"]' "$BOOTSTRAP_FILE")
 AUTH_SECRET=$(sops -d --extract '["bootstrap"]["infisical_auth_secret"]' "$BOOTSTRAP_FILE")
 CLIENT_ID=$(sops -d --extract '["bootstrap"]["infisical_client_id"]' "$BOOTSTRAP_FILE")
 CLIENT_SECRET=$(sops -d --extract '["bootstrap"]["infisical_client_secret"]' "$BOOTSTRAP_FILE")
 PROJECT_ID=$(sops -d --extract '["bootstrap_config"]["infisical_project_id"]' "$BOOTSTRAP_FILE")
-for v in PBS_PASSWORD ENCRYPTION_KEY AUTH_SECRET CLIENT_ID CLIENT_SECRET PROJECT_ID; do
+for v in PBS_PASSWORD PBS_CLIENT_KEY ENCRYPTION_KEY AUTH_SECRET CLIENT_ID CLIENT_SECRET PROJECT_ID; do
     [ -n "${!v}" ] && [ "${!v}" != "REPLACE_ME" ] || { echo "ERROR: $v is empty"; exit 1; }
 done
 
@@ -47,6 +48,7 @@ echo "Restoring ${SNAPSHOT:-newest databases/infisical snapshot} into $SSH_USER@
 {
     printf 'export PBS_REPOSITORY=%q PBS_PASSWORD=%q\n' \
         "backup@pbs!backup-token@${PBS_HOST}:synology" "$PBS_PASSWORD"
+    printf 'PBS_CLIENT_KEY=%q\n' "$PBS_CLIENT_KEY"
     printf 'EXPECT_KEY=%q EXPECT_AUTH=%q DIR=%q SNAPSHOT=%q CLIENT_ID=%q CLIENT_SECRET=%q PROJECT_ID=%q\n' \
         "$ENCRYPTION_KEY" "$AUTH_SECRET" "$DIR" "$SNAPSHOT" "$CLIENT_ID" "$CLIENT_SECRET" "$PROJECT_ID"
     cat <<'REMOTE'
@@ -63,7 +65,8 @@ assert s, "no host/infisical snapshot in ns databases"
 print("host/infisical/" + datetime.datetime.fromtimestamp(s[-1]["backup-time"], datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 fi
 echo "snapshot: $SNAPSHOT"
-proxmox-backup-client restore "$SNAPSHOT" infisical-backup.pxar "$TMP/dump" --ns databases >/dev/null
+(umask 077; printf '%s' "$PBS_CLIENT_KEY" > "$TMP/client-key.json")
+proxmox-backup-client restore "$SNAPSHOT" infisical-backup.pxar "$TMP/dump" --ns databases --keyfile "$TMP/client-key.json" >/dev/null
 DUMP=$(ls "$TMP"/dump/infisical_*.dump)
 ENV_FILE=$(ls "$TMP"/dump/encryption_material_*.env)
 KEY=$(grep -m1 '^ENCRYPTION_KEY=' "$ENV_FILE" | cut -d= -f2-)

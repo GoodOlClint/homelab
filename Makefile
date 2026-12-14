@@ -533,6 +533,7 @@ validate:
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_tenant_inventories.py
 	@$(VENV_PYTHON) scripts/test_github_agent_mcp.py
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_pbs_cache_paths.py
+	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_pbs_push_jobs.py
 	@bash scripts/test_security_guardrails.sh
 	@bash scripts/test_dr_bundle.sh
 	@! grep -rnE "from-literal=|(echo|printf '%s') '\{\{[^}]*(password|secret|token|private_key)" ansible/roles ansible/tasks ansible/playbooks kubernetes scripts || { echo "secret on argv (#17): use stdin: / --value-stdin"; exit 1; }

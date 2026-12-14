@@ -28,4 +28,9 @@ pbs_server_port: 8007
 pbs_datastore: "synology"
 pbs_username: "backup@pbs"
 pbs_token_name: "backup-token"
+# Client-side encryption key (/pbs pbs_client_encryption_key), exported to the scripts as PBS_KEYFILE.
+# Agent hosts render it with secrets/pbs-client-key.tpl.j2; the vault has no agent and sets
+# pbs_client_keyfile_from_secrets to write it from the secrets fact.
+pbs_client_keyfile: /etc/proxmox-backup/client-encryption-key.json
+pbs_client_keyfile_from_secrets: false
 # secrets.pbs_backup_token loaded from Infisical /shared

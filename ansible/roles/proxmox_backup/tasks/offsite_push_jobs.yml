@@ -1,7 +1,8 @@
 ---
 # Plan step 6 for the fleet's namespace push jobs. Each sends one source namespace through the
-# loopback remote into an offsite store. The clients' snapshots are unencrypted at the source, so
-# `encrypted-only false` with the bound active key encrypts them on the way out (ADR 0071);
+# loopback remote into an offsite store. A job whose clients encrypt at the source is
+# `encrypted-only true` with no active key (binding `encrypted_only`); otherwise
+# `encrypted-only false` with the bound active key encrypts on the way out (ADR 0071).
 # `remove-vanished false` is fixed policy.
 - name: Read the namespaces of the offsite stores
   ansible.builtin.command: proxmox-backup-debug api get /admin/datastore/{{ item }}/namespace --output-format json
@@ -67,8 +68,8 @@
       ns: "{{ item.ns }}"
       remote-ns: "{{ item.remote_ns }}"
     _job_want: >-
-      {{ {'max-depth': item.max_depth, 'encrypted-only': false, 'remove-vanished': false,
-          'active-encryption-key': _off_push.key, 'schedule': item.schedule}
+      {{ {'max-depth': item.max_depth, 'encrypted-only': item.encrypted_only, 'remove-vanished': false,
+          'active-encryption-key': item.active_key, 'schedule': item.schedule}
          | combine({'owner': _off_push.owner} if _off_push.owner is not none else {}) }}
   loop: "{{ _off_push.jobs }}"
   loop_control:

@@ -104,6 +104,9 @@ if ! command -v proxmox-backup-client &> /dev/null; then
     error_exit "proxmox-backup-client not found"
 fi
 
+proxmox-backup-client key show "${PBS_KEYFILE:-}" </dev/null >/dev/null || \
+    error_exit "Client encryption key ${PBS_KEYFILE:-(PBS_KEYFILE unset)} is missing or unreadable; refusing an unencrypted backup"
+
 log "Testing PBS connection..."
 set +e
 proxmox-backup-client snapshot list --ns "$PBS_NAMESPACE" &>/dev/null
@@ -127,7 +130,9 @@ if proxmox-backup-client backup \
     "infisical-backup.pxar:$BACKUP_DIR" \
     --ns "$PBS_NAMESPACE" \
     --backup-id "infisical" \
-    --backup-time "$(date +%s)"; then
+    --backup-time "$(date +%s)" \
+    --keyfile "$PBS_KEYFILE" \
+    --crypt-mode encrypt; then
     log "Successfully uploaded Infisical backup to PBS"
     log "Recent PBS backups:"
     proxmox-backup-client snapshot list --ns "$PBS_NAMESPACE" | tail -n 5

@@ -1,0 +1,43 @@
+---
+# Push-job half of the offsite preflight; reads nothing, so scripts/test_pbs_push_jobs.py runs it on fixtures.
+# In: _off_push (normalized), _off_live.sync, _off_src_snaps ({source ns: snapshot list} for every namespace an
+# encrypted_only job covers). Out: _off_push_problems.
+# A live push job is accepted in either policy form, on-the-fly (`encrypted-only false`, active key = the bound
+# key) or source-encrypted (`encrypted-only true`, no active key), so a binding flip converges by update.
+# A job turning encrypted-only (absent, or live in the on-the-fly form) is refused while the newest snapshot of
+# any group it covers holds an unencrypted archive: PBS would skip that group without an error (ADR 0071).
+- name: Check the push jobs against the live jobs and their source snapshots
+  ansible.builtin.set_fact:
+    _off_push_problems: >-
+      {%- set p = [] -%}
+      {%- set pp = _off_push -%}
+      {%- for j in pp.jobs | default([]) -%}
+      {%- set sj = _off_live.sync | selectattr('id', 'equalto', j.id) | first | default(none) -%}
+      {%- if sj is not none -%}
+      {%- set live_eo = sj.get('encrypted-only', false) | bool -%}
+      {%- if sj.get('sync-direction') != 'push' or sj.get('store') != pp.source_store or sj.get('remote') != pp.remote.name or sj.get('remote-store') != j.store
+             or sj.get('ns') != j.ns or sj.get('remote-ns') != j.remote_ns or sj.get('group-filter') or (sj.get('associated-key') or []) | reject('equalto', pp.key) | list
+             or (pp.owner is not none and sj.get('owner') != pp.owner) or (sj.get('max-depth') | string) != (j.max_depth | string)
+             or (sj.get('remove-vanished', false) | bool)
+             or sj.get('active-encryption-key') != (none if live_eo else pp.key)
+             or (sj.get('verified-only', false) | bool) or sj.get('transfer-last') -%}
+      {%- set _ = p.append(j.id ~ ': existing sync job is not the push of ' ~ j.ns ~ ' to ' ~ j.store ~ ' either on the fly with active key ' ~ pp.key ~ ' or encrypted-only with no active key (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, active-encryption-key, verified-only, transfer-last)') -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- if j.encrypted_only and (sj is none or not (sj.get('encrypted-only', false) | bool)) -%}
+      {%- for ns, snaps in (_off_src_snaps | default({})).items() if ns == j.ns or j.ns == '' or ns.startswith(j.ns ~ '/') -%}
+      {%- set newest = {} -%}
+      {%- for s in snaps -%}
+      {%- set g = s['backup-type'] ~ '/' ~ s['backup-id'] -%}
+      {%- if g not in newest or s['backup-time'] > newest[g]['backup-time'] -%}{%- set _ = newest.update({g: s}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for g, s in newest.items() | sort -%}
+      {%- set archives = s.files | default([]) | selectattr('filename', 'match', '.*\\.(didx|fidx)$') | list -%}
+      {%- if archives | length == 0 or archives | rejectattr('crypt-mode', 'equalto', 'encrypt') | list | length > 0 -%}
+      {%- set _ = p.append(j.id ~ ': newest snapshot of ' ~ (ns or '<root>') ~ ' ' ~ g ~ ' is not encrypted at the source; an encrypted-only push would skip it. Switch that client to its key first, or keep the job on the fly') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ p }}

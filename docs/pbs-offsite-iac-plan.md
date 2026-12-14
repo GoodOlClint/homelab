@@ -26,10 +26,10 @@ Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged fro
 ### Bindings (gitignored)
 
 - Fleet: `pbs_offsite` in `ansible/group_vars/local/all.yml`, one entry per B2 datastore: `datastore` (exact name = bucket prefix), `endpoint_id`, `endpoint_host`, `region`, `bucket`, `access_key_id`, `cache_path`, `gc_schedule`, `pull` (`id`, `source`, `owner`, `max_depth`), `prune` (`id`, keep values, schedule), `verify` (`id`, schedule, default monthly), `init` (default false).
-- Fleet push: `pbs_offsite_push`: the key name and fingerprint, and `{id, ns, store, schedule}` per job.
+- Fleet push: `pbs_offsite_push`: the key name and fingerprint, and `{id, ns, store, schedule, encrypted_only}` per job. `encrypted_only` (default false) is set per namespace once its clients encrypt at the source (issue #72, section "Client-side encryption").
 - Tenant: `tenants.<t>.pbs.offsite` in `tenants.yaml`, same fields; `pull.source` must be the tenant's own datastore.
 - Rules on the bindings: a fleet pull covers the root namespace only (`pull.max_depth` is forced to 0; child namespaces go through the push jobs). A fleet pull never runs as a tenant identity. A tenant pull runs as `<t>-backup@pbs`, one of its tokens, or `root@pam` or an account (or one of its tokens) holding the `Admin` role on `/`, which the preflight reads from the live ACL. An endpoint with no region set on PBS matches any bound region; a set region must match, and for a regional Backblaze endpoint host the bound region must equal the one in the host name.
-- Fixed policy, not bindings: `remove-vanished false` on every offsite sync job; `encrypted-only true` on the pull jobs; `encrypted-only false` with `active-encryption-key` set to the bound key on the namespace push jobs, because the clients' snapshots are unencrypted at the source and are encrypted on the way out (ADR 0071; an `encrypted-only` push would skip them). The preflight enforces exactly that per direction and checks the key's fingerprint before any push job is written.
+- Fixed policy, not bindings: `remove-vanished false` on every offsite sync job; `encrypted-only true` on the pull jobs; on a namespace push job either `encrypted-only false` with `active-encryption-key` set to the bound key (the clients' snapshots are unencrypted at the source and are encrypted on the way out, ADR 0071) or, with `encrypted_only: true` in its binding, `encrypted-only true` with no active key (the clients encrypt at the source). The preflight accepts a live push job in either form, so flipping the binding converges by update, and rejects any other; it checks the key's fingerprint before any push job is written, whichever form the jobs use, because the key still decrypts what was pushed on the fly. A job turning `encrypted-only` (absent, or live in the on-the-fly form) is refused while the newest snapshot of any group it covers holds an unencrypted archive, because PBS skips such a group without an error.
 
 ### Secrets
 
@@ -46,6 +46,30 @@ Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged fro
 4. Cache directory (owner `backup`, `0750`); datastore create with `--reuse-datastore true` when adopting; GC schedule and notification mode converged.
 5. Sync encryption key import and fingerprint check; then the loopback token and remote, each checked on its own. The push user and its token get `DatastoreBackup` on the offsite stores, never `DatastoreAdmin` (its `Datastore.Modify` could delete any group or namespace in the offsite copy); the role creates a missing push target namespace as root, since `DatastoreBackup` cannot: a missing token with a present remote, or the reverse, are both handled; a newly minted token that fails to reach the remote is deleted in a rescue, and a token that existed before the run is never deleted. The remote's login is tested before any push job is scheduled.
 6. Jobs: create if absent, update only after step 1 proved identity. Pull, prune, verify per store; `b2-ns-<ns>` push jobs; the tenant's local datastore gets `verify-<datastore>` weekly (in `tenant.yml`).
+
+## Client-side encryption (issue #72)
+
+The snapshots that `proxmox-backup-client` writes inside guests and pods into `databases`, `services` and `plex` are encrypted at the source with one key, `pbs_client_encryption_key` in Infisical `/pbs` (fingerprint beside it), hand-created like the other two PBS keys and kept on paper. `worklab` is out of scope.
+
+| Client | Namespace | Key delivery |
+|---|---|---|
+| `infisical_pbs_backup.sh` (the vault's dump), `make infisical-restore` | `databases` | vault: `pbs_client` writes it from the `secrets` fact (no agent); restore: `secrets.sops.yml` |
+| `authentik_pbs_backup.sh` (internal realm) | `databases` | agent template `pbs-client-key.tpl.j2` |
+| `plex_config_pbs_backup.sh`, `plex_config_pbs_restore.sh` | `plex` | agent template `pbs-client-key.tpl.j2` |
+| `pg-backup` / `mysql-backup` CronJobs (authentik-ext, fleetdm, llm-gateway, plex-services) | `databases` | InfisicalSecret `pbs-client-key` (`kubernetes/pbs-client-key/`), mounted read-only |
+
+No client in the repo writes `services` today; a future client there takes the same key. Every client checks the key with `proxmox-backup-client key show` before it backs up and fails when the file is missing or unreadable; none falls back to an unencrypted backup. The key file path on guests is `pbs_client_keyfile`, exported as `PBS_KEYFILE` in `pbs-client.env`.
+
+Rollout, in order:
+
+1. Create the key on a guest that has the client installed (the PBS guest does not; `plex` does): `proxmox-backup-client key create --kdf none <file>`, read its fingerprint with `proxmox-backup-client key show <file>`, and enter both into Infisical `/pbs` as `pbs_client_encryption_key` (the file content) and `pbs_client_encryption_key_fingerprint`. Keep the file until step 2.
+2. Make the paper copy before any client is switched: `proxmox-backup-client key paperkey <file> --output-format text`, then delete the file; check the fingerprint on paper against `/pbs`. Run `make infisical-backup` so `secrets.sops.yml` carries the key (`make infisical-restore` reads it from there), then `make dr-bundle`.
+3. The vault first, from the branch checkout: `make ansible infisical`, then run `/usr/local/bin/infisical_pbs_backup.sh` on the vault. Test the restore on the vault into a scratch directory: `proxmox-backup-client restore <snapshot> infisical-backup.pxar <empty dir> --ns databases --keyfile "$PBS_KEYFILE"` after sourcing `/etc/proxmox-backup/pbs-client.env`, and confirm the dump and `encryption_material_*.env` are there. Never point `make infisical-restore` at the live vault for a test: it drops and recreates the vault's database.
+4. The other guest clients: `make ansible authentik` and `make ansible plex`, then one run of each backup script, and for Plex one restore read (`proxmox-backup-client restore … --keyfile "$PBS_KEYFILE"` into a scratch directory, not the restore script, which overwrites the live library).
+5. The pods: merge to `main` (Flux deploys the CronJobs and the `pbs-client-key` InfisicalSecrets). The key must already be in `/pbs`, or the InfisicalSecrets cannot render and the backup pods do not start. Run each CronJob once (`kubectl -n <ns> create job --from=cronjob/pg-backup <name>`, `mysql-backup` in `fleetdm`) and read the snapshot list at the end of its log.
+6. Flip each push job only after that namespace's newest snapshot of every group shows encrypted (`proxmox-backup-client snapshot files <snapshot> --ns <ns>`: the `.didx` archives say `encrypt`): set `encrypted_only: true` on its `pbs_offsite_push` job in the gitignored binding and run `make ansible proxmox-backup TAGS=proxmox-backup`. The preflight refuses the flip while any covered group's newest snapshot is unencrypted; a group whose client is gone has to be removed from the namespace by hand first, or the job stays on the fly. Then run the push once and check the B2 side.
+
+The on-the-fly snapshots already on B2 stay readable with the `Backblaze` key until prune ages them out.
 
 ## S3 cache disk (issue #71)
 

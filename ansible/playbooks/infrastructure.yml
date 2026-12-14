@@ -120,6 +120,8 @@
     - ../group_vars/all.yml
   pre_tasks:
     - *load_all_config_task
+  vars:
+    pbs_client_keyfile_from_secrets: true
   roles:
     - dns_config
     - geerlingguy.docker
@@ -209,6 +211,9 @@
       - name: pbs
         dest_path: /etc/infisical/secrets/pbs.env
         template_src: secrets/pbs.env.tpl.j2
+      - name: pbs-client-key
+        dest_path: /etc/proxmox-backup/client-encryption-key.json
+        template_src: secrets/pbs-client-key.tpl.j2
       - name: authentik
         dest_path: /etc/infisical/secrets/authentik.env
         template_src: secrets/authentik.env.tpl.j2

@@ -49,6 +49,9 @@ else
     error_exit "PBS environment file not found at $PBS_ENV_FILE"
 fi
 
+proxmox-backup-client key show "${PBS_KEYFILE:-}" </dev/null >/dev/null || \
+    error_exit "Client encryption key ${PBS_KEYFILE:-(PBS_KEYFILE unset)} is missing or unreadable"
+
 log "Looking for available backups in PBS..."
 
 set +e
@@ -79,7 +82,8 @@ log "Restoring backup from PBS..."
 if ! proxmox-backup-client restore \
     --ns "$PBS_NAMESPACE" \
     "host/$BACKUP_ID/$BACKUP_TIME" \
-    "plex-config.pxar" "$RESTORE_DIR"; then
+    "plex-config.pxar" "$RESTORE_DIR" \
+    --keyfile "$PBS_KEYFILE"; then
     error_exit "Failed to restore backup from PBS"
 fi
 

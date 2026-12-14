@@ -15,6 +15,9 @@
       - name: pbs
         dest_path: /etc/infisical/secrets/pbs.env
         template_src: secrets/pbs.env.tpl.j2
+      - name: pbs-client-key
+        dest_path: /etc/proxmox-backup/client-encryption-key.json
+        template_src: secrets/pbs-client-key.tpl.j2
       - name: plex
         dest_path: /etc/infisical/secrets/plex.env
         template_src: secrets/plex.env.tpl.j2

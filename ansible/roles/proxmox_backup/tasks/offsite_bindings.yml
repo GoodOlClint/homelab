@@ -90,6 +90,9 @@
       {%- if pp.owner | default(none) is not none and (pp.owner | string).split('!')[0] in tenant_users -%}
       {%- set _ = m.append('push owner ' ~ pp.owner ~ ' is a tenant identity') -%}
       {%- endif -%}
+      {%- for j in pp.jobs | default([]) if j.encrypted_only is defined and j.encrypted_only is not boolean -%}
+      {%- set _ = m.append((j.id | default('push job')) ~ ': encrypted_only must be true or false') -%}
+      {%- endfor -%}
       {{ m }}
 
 - name: Normalize the offsite bindings
@@ -146,7 +149,9 @@
         'id': j.id, 'ns': j.ns, 'store': j.store,
         'remote_ns': j.remote_ns | default(j.ns),
         'schedule': j.schedule if 'schedule' in j else none,
-        'max_depth': j.max_depth | default(none)}) -%}
+        'max_depth': j.max_depth | default(none),
+        'encrypted_only': j.encrypted_only | default(false),
+        'active_key': none if j.encrypted_only | default(false) else pp.key}) -%}
       {%- endfor -%}
       {{ {} if pp | length == 0 else {
         'key': pp.key,

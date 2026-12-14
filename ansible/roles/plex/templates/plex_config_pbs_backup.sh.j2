@@ -65,6 +65,8 @@ if [ "$PBS_ENABLED" = true ]; then
     if ! command -v proxmox-backup-client &> /dev/null; then
         error_exit "proxmox-backup-client not found. Install with: apt install proxmox-backup-client"
     fi
+    proxmox-backup-client key show "${PBS_KEYFILE:-}" </dev/null >/dev/null || \
+        error_exit "Client encryption key ${PBS_KEYFILE:-(PBS_KEYFILE unset)} is missing or unreadable; refusing an unencrypted backup"
 
     log "Testing PBS connection..."
     set +e
@@ -173,7 +175,9 @@ if [ "$PBS_ENABLED" = true ]; then
         "plex-config.pxar:$BACKUP_DIR" \
         --ns "$PBS_NAMESPACE" \
         --backup-id "$BACKUP_ID" \
-        --backup-time "$(date +%s)"; then
+        --backup-time "$(date +%s)" \
+        --keyfile "$PBS_KEYFILE" \
+        --crypt-mode encrypt; then
         log "Successfully uploaded backups to PBS"
 
         log "Recent PBS backups:"
