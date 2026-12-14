@@ -25,7 +25,7 @@ template:
         volumeMounts:
           - {name: dind-externals, mountPath: /home/runner/tmpDir}
       - name: dind
-        image: docker:dind
+        image: docker:29.10.2-dind
         args: ["dockerd", "--host=unix:///var/run/docker.sock", "--group=$(DOCKER_GROUP_GID)"]
         env:
           - {name: DOCKER_GROUP_GID, value: "123"}

@@ -14,7 +14,7 @@ spec:
       containers:
         - name: mysql
           # Pinned LTS line (ADR 0065): move to the next LTS only by the rule recorded there, never to an Innovation release.
-          image: ${REGISTRY}/docker.io/library/mysql:8.4
+          image: ${REGISTRY}/docker.io/library/mysql:8.4.13
           args: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
           resources: {requests: {cpu: 250m, memory: 1Gi}}
           ports: [{containerPort: 3306}]

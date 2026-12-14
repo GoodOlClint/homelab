@@ -65,7 +65,7 @@ spec:
             periodSeconds: 60
             failureThreshold: 10
         - name: valheim-status
-          image: ${REGISTRY}/public.ecr.aws/docker/library/node:26-alpine
+          image: ${REGISTRY}/public.ecr.aws/docker/library/node:26.15.0-alpine
           resources: {requests: {cpu: 25m, memory: 64Mi}}
           env:
             - {name: NAME, value: "Homelab Valheim HomeWorld"}
@@ -76,7 +76,7 @@ spec:
             - {name: script, mountPath: /app, readOnly: true}
             - {name: status, mountPath: /srv}
         - name: valheim-status-web
-          image: ${REGISTRY}/public.ecr.aws/docker/library/busybox:stable
+          image: ${REGISTRY}/public.ecr.aws/docker/library/busybox:1.36.1
           resources: {requests: {cpu: 10m, memory: 32Mi}}
           command: [httpd, -f, -p, "8081", -h, /srv]
           ports: [{containerPort: 8081}]
