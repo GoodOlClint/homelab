@@ -71,15 +71,24 @@
       "versioning": "regex:^release-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },
     {
-      "description": "nginx and busybox publish stable releases on even minors only; odd minors are mainline or unstable and are never proposed.",
+      "description": "nginx publishes stable releases on even minors only; odd minors are mainline and are never proposed.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
-        "docker.io/nginxinc/nginx-unprivileged",
-        "public.ecr.aws/docker/library/busybox"
+        "docker.io/nginxinc/nginx-unprivileged"
       ],
       "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+(-alpine)?$/"
+    },
+    {
+      "description": "A busybox x.y.0 is the unstable release of its line; the stable one is x.y.1 or later.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "public.ecr.aws/docker/library/busybox"
+      ],
+      "allowedVersions": "/^\\d+\\.\\d+\\.[1-9]\\d*$/"
     },
     {
       "description": "The ansible-galaxy manager passes the uptime_kuma collection's git URL to github-tags, which takes owner/repo.",
