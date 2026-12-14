@@ -8,7 +8,7 @@ Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged fro
 
 ## Current state (read from PBS 2026-11-30)
 
-- Two S3 endpoints (fleet, tenant), two S3 datastores, both hand-made. Datastores carry a daily GC (garbage collection) schedule and the `notification-system` mode; caches sit on the 20 GB root disk (issue #71).
+- Two S3 endpoints (fleet, tenant), two S3 datastores, both hand-made. Datastores carry a daily GC (garbage collection) schedule and the `notification-system` mode; caches sat on the 20 GB root disk until the dedicated cache disk (issue #71, section "S3 cache disk").
 - Fleet: one pull job and one prune job with generated IDs; push jobs `b2-ns-databases`, `b2-ns-services`, `b2-ns-plex` with the on-the-fly key `Backblaze`, through a loopback remote and a token, unscheduled.
 - Tenant: one pull job and one prune job with generated IDs. Its exact settings are recorded in the tenant's private recovery record, not here (ADR 0067).
 - Verify jobs: only the fleet's local datastore. None on the tenant's local datastore or on either B2 datastore.
@@ -46,6 +46,27 @@ Every PBS object behind the B2 offsite copies (ADRs 0070, 0071) is converged fro
 4. Cache directory (owner `backup`, `0750`); datastore create with `--reuse-datastore true` when adopting; GC schedule and notification mode converged.
 5. Sync encryption key import and fingerprint check; then the loopback token and remote, each checked on its own. The push user and its token get `DatastoreBackup` on the offsite stores, never `DatastoreAdmin` (its `Datastore.Modify` could delete any group or namespace in the offsite copy); the role creates a missing push target namespace as root, since `DatastoreBackup` cannot: a missing token with a present remote, or the reverse, are both handled; a newly minted token that fails to reach the remote is deleted in a rescue, and a token that existed before the run is never deleted. The remote's login is tested before any push job is scheduled.
 6. Jobs: create if absent, update only after step 1 proved identity. Pull, prune, verify per store; `b2-ns-<ns>` push jobs; the tenant's local datastore gets `verify-<datastore>` weekly (in `tenant.yml`).
+
+## S3 cache disk (issue #71)
+
+`proxmox-backup` has a second 64 GB virtio disk (`extra_disks` in `terraform/vm-configs.tf`) on the same Ceph storage as its root disk, so HA moves it with the guest. It is `backup = false`: a cache is rebuilt from the bucket. The `proxmox_backup` role formats it ext4 only when blank (label `pbs_s3_cache_label`) and mounts it at `pbs_s3_cache_mount` (default `/mnt/pbs-s3-cache`) before the offsite preflight. The device defaults to `/dev/vdb` (`pbs_s3_cache_device`): the guest has no data-volume holder, so the extra disk is the second virtio disk. Confirm with `lsblk` before the first run; an empty `pbs_s3_cache_device` turns the disk and the rule below off.
+
+Rule, checked by the preflight (fleet run and `make pbs-tenant-offsite`) before anything is written: every S3 datastore `cache_path`, fleet or tenant, is a direct child directory of the mount (`/mnt/pbs-s3-cache/<datastore>`): one directory per datastore, never nested, never the mount point itself, no dot segments. The mount point must also be a mount of its own, so a missing disk can never fill the root filesystem. A binding that still points at an old path fails with the datastore's name and nothing changed.
+
+### Moving an existing datastore
+
+What the role does: the disk, the mount, the preflight, and on a run where the datastore is absent it creates the cache directory and runs `datastore create <name> <cache_path> --backend type=s3,... --reuse-datastore true` (without `--reuse-datastore` only when `init: true`) plus GC and notification mode. It never removes a datastore and never passes `--overwrite-in-use`. The preflight refuses a live datastore whose path differs from `cache_path`, so the old datastore has to be removed by hand first.
+
+What the operator does, one datastore at a time:
+
+1. Let running jobs on the datastore finish and unschedule its pull, prune, verify and push jobs (the push jobs that target it, for a fleet store). Jobs are not deleted: the role matches them again after the re-add.
+2. Remove the S3 datastore from the PBS configuration without destroying data: `proxmox-backup-manager datastore remove <name>` with `--destroy-data` left at its default of false, and without `--keep-job-configs` unless the jobs should survive (the role recreates missing jobs from the bindings either way). Do not delete anything from the bucket.
+3. Change `cache_path` in the binding to `/mnt/pbs-s3-cache/<datastore>`.
+4. Rerun the role (`make ansible proxmox-backup TAGS=proxmox-backup`; a tenant store through `make pbs-tenant-offsite TENANT=<t>`). A fleet store whose endpoint exists and whose datastore is missing also needs `PBS_OFFSITE_ADOPT=<endpoint_id>` (the role reads the B2 key to prove the bucket prefix holds objects), unless `init: true`.
+5. Re-add the job schedules if step 1 removed them, run one pull or push sync, and confirm the snapshot counts match what the bucket held.
+6. Delete the old cache directory under `/mnt` once the new store reads cleanly.
+
+Unverified: whether `datastore create --reuse-datastore true` accepts a bucket whose datastore was removed by step 2. If PBS leaves the in-use marker in the bucket, the create fails and the role cannot recover (it never passes `--overwrite-in-use`); the operator then runs the same create once by hand with `--overwrite-in-use true`, then reruns the role. Rehearse on the scratch bucket first.
 
 ## Cutover (live adoption)
 

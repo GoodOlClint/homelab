@@ -118,6 +118,8 @@
 
 - ansible.builtin.import_tasks: acme.yml
 
+- ansible.builtin.import_tasks: offsite_cache_disk.yml
+
 - ansible.builtin.import_tasks: offsite_preflight.yml
 
 # Storage Configuration - iSCSI

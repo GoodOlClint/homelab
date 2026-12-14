@@ -37,10 +37,13 @@
   changed_when: false
   check_mode: false
 
+- name: Check cache paths against the S3 cache disk
+  ansible.builtin.include_tasks: offsite_cache_paths.yml
+
 - name: Find colliding paths
   ansible.builtin.set_fact:
     _pc_problems: >-
-      {%- set p = [] -%}
+      {%- set p = _cc_problems | list -%}
       {%- set paths = [] -%}
       {%- for i in range(_pc_in | length) -%}
       {%- set _ = paths.append({'n': _pc_in[i].n, 'off': _pc_in[i].off, 'p': _pc_real.stdout_lines[i]}) -%}

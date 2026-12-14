@@ -2,6 +2,10 @@
 # The offsite checks that need only the bindings and the local stores, shared by the fleet preflight
 # and `make pbs-tenant-offsite` so neither can create what the other would reject (ADR 0073).
 # In: _off_entries, _off_push, _off_tenants. Reads only the PBS datastore list and canonical paths.
+- name: Require the S3 cache disk to be mounted
+  ansible.builtin.include_tasks: offsite_cache_mount.yml
+  when: pbs_s3_cache_device | length > 0 and _off_entries | length > 0
+
 - name: Check cache paths on the PBS host
   ansible.builtin.include_tasks: offsite_paths.yml
   vars:

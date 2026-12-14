@@ -52,6 +52,13 @@ pbs_datastores:
     keep_monthly: 3
     keep_yearly: 0
 
+# Dedicated disk for the S3 datastores' local caches (extra_disks entry of proxmox-backup in vm-configs.tf).
+# Empty device = no cache disk: the cache-path rule below is not enforced.
+# Every S3 datastore's cache_path must be a direct child of the mount, one directory per datastore.
+pbs_s3_cache_device: /dev/vdb
+pbs_s3_cache_label: pbs-s3-cache
+pbs_s3_cache_mount: /mnt/pbs-s3-cache
+
 # Offsite (B2) datastores, ADR 0073. Real values live in the gitignored ansible/group_vars/local/all.yml.
 # A tenant's entry is `tenants.<t>.pbs.offsite` in network-data/local/tenants.yaml, same fields.
 #
@@ -62,7 +69,7 @@ pbs_datastores:
 #     region: example-region
 #     bucket: example-bucket
 #     access_key_id: EXAMPLEKEYID      # the secret key is /pbs-offsite b2_<datastore>_secret_key (hyphens become underscores)
-#     cache_path: /mnt/example-cache   # local cache; never inside or around another store's path
+#     cache_path: /mnt/pbs-s3-cache/example-b2  # local cache: a direct child of pbs_s3_cache_mount, one directory per datastore
 #     gc_schedule: daily               # optional, default daily
 #     init: false                      # true only to start an empty prefix; false adopts and needs the prefix to exist
 #     path_style: false                # optional; compared to a live endpoint when set

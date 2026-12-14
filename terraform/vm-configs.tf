@@ -93,7 +93,8 @@ locals {
       cpu_cores    = 4
       memory_mb    = 4096
       disk_size_gb = 20
-      image        = "debian13" # PBS 4 is Debian-13-only (ADR 0025)
+      extra_disks  = [{ size_gb = 64, backup = false }] # S3 datastore caches on primary_disk_storage (Ceph, HA-safe); rebuildable from the bucket
+      image        = "debian13"                         # PBS 4 is Debian-13-only (ADR 0025)
       ha           = true
     },
     # Out-of-band control plane (ADR 0030): MeshCentral on the

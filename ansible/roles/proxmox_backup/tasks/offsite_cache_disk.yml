@@ -1,0 +1,24 @@
+---
+# Format (only when blank) and mount the S3 cache disk before any offsite datastore task runs.
+- name: Converge the S3 cache disk
+  when: pbs_s3_cache_device | length > 0
+  block:
+    - name: S3 cache disk is attached
+      ansible.builtin.assert:
+        that: ansible_devices[pbs_s3_cache_device | basename] is defined
+        fail_msg: "{{ pbs_s3_cache_device }} missing — the extra_disks entry of proxmox-backup in vm-configs.tf is what attaches it"
+        quiet: true
+
+    - name: S3 cache filesystem
+      community.general.filesystem:
+        fstype: ext4
+        dev: "{{ pbs_s3_cache_device }}"
+        opts: "-L {{ pbs_s3_cache_label }}"
+
+    - name: S3 cache mount
+      ansible.posix.mount:
+        path: "{{ pbs_s3_cache_mount }}"
+        src: "LABEL={{ pbs_s3_cache_label }}"
+        fstype: ext4
+        opts: defaults,noatime,nofail
+        state: mounted

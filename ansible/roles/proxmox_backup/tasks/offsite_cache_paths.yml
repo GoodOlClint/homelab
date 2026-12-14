@@ -1,0 +1,16 @@
+---
+# In: _pc_entries (datastore, cache_path). Out: _cc_problems. With a cache disk configured, a cache
+# path must be a direct child of the mount: one directory per datastore, no nesting, no dot segments.
+- name: Check cache paths against the S3 cache disk
+  ansible.builtin.set_fact:
+    _cc_problems: >-
+      {%- set p = [] -%}
+      {%- if pbs_s3_cache_device | length > 0 -%}
+      {%- set m = pbs_s3_cache_mount | regex_replace('/+$', '') -%}
+      {%- for e in _pc_entries -%}
+      {%- if e.cache_path is not match('^' ~ (m | regex_escape) ~ '/[^/]+$') or e.cache_path.split('/')[-1] in ['.', '..'] -%}
+      {%- set _ = p.append(e.datastore ~ ': cache path ' ~ e.cache_path ~ ' must be a direct child directory of ' ~ m ~ ' (one directory per datastore); move the datastore per docs/pbs-offsite-iac-plan.md, S3 cache disk') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ p }}

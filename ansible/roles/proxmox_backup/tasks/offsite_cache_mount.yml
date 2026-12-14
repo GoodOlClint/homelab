@@ -1,0 +1,15 @@
+---
+# The cache mount point must be a mount of its own, never a directory on the root filesystem.
+- name: Find the S3 cache mount
+  ansible.builtin.command: findmnt --noheadings --mountpoint {{ pbs_s3_cache_mount | quote }}
+  register: _cm
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require the S3 cache mount
+  ansible.builtin.assert:
+    that: _cm.rc == 0
+    fail_msg: "{{ pbs_s3_cache_mount }} is not a mount point; attach and mount the cache disk before any S3 datastore is created (docs/pbs-offsite-iac-plan.md, S3 cache disk)"
+    quiet: true
+  when: not ansible_check_mode
