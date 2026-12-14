@@ -12,7 +12,7 @@ spec:
       containers:
         - name: postgres
           # Major pinned: the data dir is a 17-format cluster.
-          image: ${REGISTRY}/docker.io/library/postgres:17.11
+          image: ${REGISTRY}/docker.io/library/postgres:17.12
           resources: {requests: {cpu: 100m, memory: 256Mi}}
           ports: [{containerPort: 5432}]
           env:
@@ -46,7 +46,7 @@ spec:
       enableServiceLinks: false
       initContainers:
         - name: wait-postgres
-          image: ${REGISTRY}/docker.io/library/postgres:17.11
+          image: ${REGISTRY}/docker.io/library/postgres:17.12
           resources: {requests: {cpu: 10m, memory: 32Mi}}
           command: [sh, -c, 'until pg_isready -h postgres -U litellm; do sleep 2; done']
       containers:
