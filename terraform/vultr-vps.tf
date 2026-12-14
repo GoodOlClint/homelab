@@ -3,13 +3,13 @@
 # traffic through a WireGuard tunnel back to pfSense at home.
 
 # ──────────────────────────────────────────────
-# Look up Alpine Linux OS ID dynamically
+# Vultr lists Alpine per release only; a rebuild installs this one
 # ──────────────────────────────────────────────
 
 data "vultr_os" "alpine" {
   filter {
     name   = "name"
-    values = ["Alpine Linux x64"]
+    values = ["Alpine Linux 3.25 x64"]
   }
 }
 
@@ -283,6 +283,7 @@ resource "vultr_instance" "vps" {
   activation_email  = false
 
   lifecycle {
-    ignore_changes = [script_id]
+    # os_id: a new release name must not reinstall the running VPS; make vps-rebuild applies it
+    ignore_changes = [script_id, os_id]
   }
 }
