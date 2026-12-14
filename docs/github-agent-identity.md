@@ -110,7 +110,7 @@ Sessions started in `~/Source` or another non-repo directory, in a repo with no 
 ### Codex specifics
 
 - Codex's `push-verified` is prompt-gated: no `approval_mode` is set. In an interactive session the operator approves each push; non-interactive runs (`codex exec`, the companion runtime) decline it with `MCP tool call requires approval, but approval policy is never`. That is deliberate (ADR 0059 consequences).
-- Codex has no gate on shell `git push`; Claude's `ask: Bash(git push:*)` is the gate on that side.
+- Codex's shell `git push` is forbidden by an exec-policy rule file on the workstation, `~/.codex/rules/push.rules` (since 2026-11-09; not tracked in this repo): one rule forbids the `git push` prefix, a second forbids git's global options (`-C`, `-c`, `--git-dir`, …) that could hide one. Check a command with `codex execpolicy check --rules ~/.codex/rules/push.rules -- git push origin main`; it answers `forbidden`. This is stricter than Claude's `ask: Bash(git push:*)`: Codex cannot push from the shell at all. Residual, unverified: the checker does not match a push wrapped in another command (`bash -c "git push"`) when given that argv directly; whether Codex's own shell tool unwraps it before the policy check has not been tested.
 - The Codex companion keeps one broker (a background `app-server-broker` process) per workspace, and a running broker keeps the MCP servers it started with. After any change to the CLI entries, stop idle brokers (the lifecycle call `sendBrokerShutdown` in the plugin's `lib/broker-lifecycle.mjs`, the same one its session-end hook sends) and never kill a broker that has a running job; new sessions then start fresh ones. Live sessions of either CLI keep the old servers until restarted.
 
 ### Rollback
