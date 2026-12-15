@@ -8,7 +8,7 @@ This configures a WireGuard tunnel from pfSense to the Vultr VPS relay. pfSense 
 
 - pfSense WireGuard package installed (System > Package Manager)
 - VPS deployed and running (`make vps-deploy`)
-- VPS public key (from `secrets.sops.yml` or VPS `wg show wg0`)
+- VPS public key (Infisical `/vps/vps_wg_public_key`, or `wg show wg0` on the VPS)
 
 ## Tunnel Addressing
 
@@ -23,7 +23,7 @@ This configures a WireGuard tunnel from pfSense to the Vultr VPS relay. pfSense 
 
 - **Description:** VPS-Relay
 - **Listen Port:** (leave empty — pfSense initiates outbound)
-- **Interface Keys:** Generate new keypair. Save the **public key** — you'll need it for the VPS config (`pfsense_wg_public_key` in secrets.sops.yml)
+- **Interface Keys:** Generate new keypair. Save the **public key** — you'll need it for the VPS config (`vps_wg_tunnel.pfsense_wg_public_key` in `ansible/group_vars/local/all.yml`)
 - **Interface Addresses:** VPN transit gateway /24
 
 ### 2. Add VPS Peer (VPN > WireGuard > Peers)
@@ -81,7 +81,7 @@ Symptom: `make vps-rebuild` fails at "Wait for WireGuard handshake"; on pfSense 
 
 Cause: while the old VPS was alive its keepalives created an inbound `if-bound` + `reply-to` pf state for `pfsense:51821 <-> vps:51821` under the WAN pass rule. pfSense's own outbound initiations share that 4-tuple, so they ride the stale state instead of creating a new one — and refresh it every keepalive, so it never expires. After the instance behind the reserved IP is replaced the state silently eats every packet.
 
-Fix (root on pfSense): `pfctl -ss | grep 51821` to see it, then `pfctl -k 216.128.142.97; pfctl -k 0.0.0.0/0 -k 216.128.142.97`. The handshake lands within one keepalive. Then `make vps-close-ssh`.
+Fix (root on pfSense): `pfctl -ss | grep 51821` to see it, then `pfctl -k <VPS reserved IPv4>; pfctl -k 0.0.0.0/0 -k <VPS reserved IPv4>`. The handshake lands within one keepalive. Then `make vps-close-ssh`.
 
 ### Peers that "randomly" die at a reboot: the kernel peer table vs `config.xml` (2026-08-22)
 

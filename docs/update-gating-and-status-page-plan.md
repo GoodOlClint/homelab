@@ -1,6 +1,6 @@
 # Change plan — in-use gating for `make update`, and Valheim on the public status page
 
-- **Status:** awaiting operator review (brownfield gate step 4)
+- **Status:** part 1 landed in a different form 2026-10-14 (commit e127d37): `make update` waits for idle Plex and Valheim, see [make-targets.md](make-targets.md). Part 2, the public status page, lives in UptimeRobot and has no record here
 - **Date:** 2026-08-01
 - **Motivating incident:** `make update` recreated the Valheim container and rebooted the docker VM while players were connected.
 

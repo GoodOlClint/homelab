@@ -1,6 +1,6 @@
 # Upgrade plan: OpenObserve 0.92 → 1.2.0, authentik 2026.8.7 → 2026.11
 
-Status: draft for operator review, 2026-12-03. Renovate PRs: #93 (OpenObserve `v1.2.0-amd64`), #85 (authentik internal realm `2026.11.0`); #81 (OpenObserve 0.92.2) is closed once #93 is verified.
+Status: both upgrades merged 2026-12-08 (commits 182e006 and fac709b). Kept as the record. Written 2026-12-03. Renovate PRs: #93 (OpenObserve `v1.2.0-amd64`), #85 (authentik internal realm `2026.11.0`); #81 (OpenObserve 0.92.2) is closed once #93 is verified.
 
 Both upgrades migrate a database one way. Neither has a supported downgrade, so each one starts with a copy-test or a backup that is proven restorable, and each has a written rollback that restores that backup.
 

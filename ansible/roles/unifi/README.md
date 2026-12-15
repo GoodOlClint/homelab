@@ -1,139 +1,22 @@
-# UniFi Controller Ansible Role
+# unifi role
 
-Installs and configures the UniFi Network Controller with automated backup and restore capabilities.
+Installs UniFi OS Server on the `unifi` guest, opens its firewall ports, and installs a certificate from the internal certificate authority.
 
-## Features
+Run it with `make ansible unifi`. The web page is `https://<guest address>:11443`.
 
-- ✅ Installs UniFi Controller (Network Application)
-- ✅ Configures MongoDB database
-- ✅ Automated daily backups with retention
-- ✅ Manual backup and restore scripts
-- ✅ Firewall configuration (UFW)
-- ✅ Customizable JVM memory settings
-- ✅ Systemd service management
+## What it does not do
 
-## Requirements
+- **Network settings.** Networks and switch ports are in `terraform/unifi/` (`make unifi-plan`, `make unifi-apply`). Other controller settings are made in the web page.
+- **Backups inside the guest.** The whole guest is in the nightly Proxmox backup.
 
-- Ubuntu 22.04 or 24.04
-- Ansible 2.9+
-- 4GB RAM minimum (8GB recommended for large deployments)
+## Installing on a new guest
 
-## Role Variables
+1. Set `unifi_uos_installer_url` to the installer address from [the UniFi releases page](https://community.ui.com/releases/r/uosserver). The role stops with an error if the server is missing and this is empty.
+2. Run `make ansible unifi`.
+3. Open the web page and restore a `.unifi` backup in the setup wizard, or set up a new console.
 
-See `defaults/main.yml` for all available variables. Key variables:
+Download a fresh `.unifi` backup **before** replacing the guest.
 
-```yaml
-# Memory settings (MB)
-unifi_xms: 1024  # Initial heap
-unifi_xmx: 2048  # Maximum heap
+## Checking it
 
-# Backup settings
-unifi_backup_enabled: true
-unifi_backup_dir: "/var/backups/unifi"
-unifi_backup_retention_days: 30
-unifi_backup_schedule: "0 2 * * *"  # Daily at 2 AM
-
-# Network ports
-unifi_https_port: 8443
-unifi_http_port: 8080
-```
-
-## Usage
-
-### Install UniFi Controller
-
-```yaml
-- hosts: unifi
-  become: true
-  roles:
-    - unifi
-```
-
-### Manual Backup
-
-SSH into the server and run:
-```bash
-sudo /usr/local/bin/backup-unifi
-```
-
-Backups are stored in `/var/backups/unifi/unifi-backup-YYYYMMDD_HHMMSS.unf`
-
-### Restore from Backup
-
-```bash
-# List available backups
-ls -lh /var/backups/unifi/
-
-# Restore
-sudo /usr/local/bin/restore-unifi /var/backups/unifi/unifi-backup-20260216_020000.unf
-```
-
-## First-Time Setup
-
-After installation, access the UniFi Controller at:
-
-```
-https://<server-ip>:8443
-```
-
-Complete the setup wizard to:
-1. Create admin account
-2. Name your controller
-3. Configure network settings
-4. Adopt your UniFi devices
-
-## Ports
-
-The following ports are opened in the firewall:
-
-- **8443/tcp** - Controller GUI/API (HTTPS)
-- **8080/tcp** - Device communication
-- **3478/udp** - STUN
-- **10001/udp** - Device discovery
-
-## Backup Details
-
-**What's backed up:**
-- MongoDB databases (unifi, unifi_stat)
-- Site configurations
-- System properties
-
-**Backup schedule:**
-- Automatic daily backups at 2 AM
-- Old backups cleaned up after 30 days
-
-**Manual operations:**
-```bash
-# Backup
-sudo /usr/local/bin/backup-unifi
-
-# Restore
-sudo /usr/local/bin/restore-unifi <backup-file>
-
-# List backups
-ls -lh /var/backups/unifi/
-```
-
-## Troubleshooting
-
-**Check service status:**
-```bash
-sudo systemctl status unifi
-sudo systemctl status mongod
-```
-
-**View logs:**
-```bash
-sudo journalctl -u unifi -f
-tail -f /var/log/unifi/server.log
-```
-
-**Restart services:**
-```bash
-sudo systemctl restart unifi
-sudo systemctl restart mongod
-```
-
-## License
-
-MIT
+On the guest, `uosserver status` should report `healthy`. The server runs in a Podman container owned by the `uosserver` user. Settings are in `defaults/main.yml`.

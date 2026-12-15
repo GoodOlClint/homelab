@@ -1,30 +1,28 @@
-# Cloudflare Tunnel — Application Mapping
+# Cloudflare tunnel
 
-`cloudflared` runs in the `plex-services` namespace on the cluster (ADR 0037); routes are hand-set in the dashboard and target in-cluster Service DNS.
+The tunnel publishes a few web pages without opening a port at home. The `cloudflared` program runs in the `plex-services` app on Kubernetes ([ADR 0037](decisions/0037-p4c-plex-services-moves-to-the-cluster-media-rides-a-kubelet-mounted-nfs-pv-postgres-keeps-a-pbs-dump-lane-via-a-locally-built-client-image.md)).
 
-## Through Cloudflare Tunnel
+Routes are set by hand in the Cloudflare dashboard, so the dashboard is the real list. This table was corrected from the repository on 2026-12-15 and not compared with the dashboard.
 
-These services are HTTP-based dashboards, within Cloudflare ToS:
+## Pages that use the tunnel
 
-| Subdomain | Target | Port | Notes |
-|-----------|--------|------|-------|
-| `auth.<media domain>` | `authentik-server.authentik-ext.svc.cluster.local` | 80 | external authentik realm (ADR 0040 P5c, [authentik-setup.md](authentik-setup.md)) |
-| `tautulli.<domain>` | plex-services VM | 8181 | Plex analytics |
-| `requests.<domain>` | plex-services VM | 5055 | Jellyseerr media requests |
-| `grafana.<domain>` | Monitoring VM | 3000 | Dashboards |
-| `logs.<domain>` | Monitoring VM | 5080 | OpenObserve log viewer |
-| `status.<domain>` | Monitoring VM | 3001 | Uptime Kuma status page |
+| Address | Sends to | Port | Notes |
+|---|---|---|---|
+| `auth.<media domain>` | `authentik-server.authentik-ext.svc.cluster.local` | 80 | Login for family ([guide](authentik-setup.md)) |
+| `tautulli.<media domain>` | `tautulli.plex-services.svc.cluster.local` | 8181 | Plex statistics |
+| `request.<media domain>` | `seerr.plex-services.svc.cluster.local` | 5055 | Media requests |
 | `litellm.<public zone>` | `llm-gateway-public.llm-gateway.svc.cluster.local` | 8080 | friend gateway for oMLX (ADR 0075, [plan](llm-friend-gateway-plan.md)); the target is the tracked nginx listener, never `litellm`; add a dashboard path filter on `/v1/` as a second layer; no Access policy (see below) |
+
+Grafana, OpenObserve and Uptime Kuma were listed here before, pointing at a guest that no longer exists. If the dashboard still has those routes, they are dead and can go.
 
 Configure these routes in the Cloudflare Zero Trust dashboard under **Networks > Tunnels > <tunnel-name> > Public Hostname**.
 
-## NOT Through Cloudflare Tunnel
-
-These use the VPS WireGuard relay instead:
+## Services that use the cloud relay instead
 
 | Service | Why Not Tunnel | Access Method |
 |---------|---------------|---------------|
-| Plex media streaming | ToS violation for media traffic | `plex.<media domain>:32400` via VPS relay |
+| Plex | Cloudflare's terms do not allow video streaming | `plex.<media domain>:32400` |
+| Jellyfin | Same | `jellyfin.<media domain>`, port 443 |
 | Valheim game server | UDP, not HTTP | VPS relay UDP 2456-2458 |
 | Mobile WireGuard | UDP relay | VPS relay UDP 51820 |
 

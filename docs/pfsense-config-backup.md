@@ -1,6 +1,6 @@
 # pfSense config backup
 
-pfSense is hand-managed ([ADR 0005](decisions/0005-pfsense-stays-hand-managed-unifi-gets-a-terraform-module.md)), so its `config.xml` is the only record of firewall rules, DHCP scopes, WireGuard peers, NUT, and DDNS settings. Until 2026-08-22 the DR story was "the running box" — this page makes it a copy.
+pfSense is hand-managed ([ADR 0005](decisions/0005-unifi-network-config-under-terraform-now-pfsense-iac-deferred.md)), so its `config.xml` is the only record of firewall rules, DHCP scopes, WireGuard peers, NUT, and DDNS settings. Until 2026-08-22 the DR story was "the running box" — this page makes it a copy.
 
 ## Primary: AutoConfigBackup (built in)
 

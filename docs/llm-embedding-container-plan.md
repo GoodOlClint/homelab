@@ -1,5 +1,7 @@
 # Embedding container migration and guest recovery
 
+Status: retired. The embedder was removed by [ADR 0068](decisions/0068-the-second-b70-is-released-from-vm-240-to-a-tenant-through-a-named-pci-mapping-and-the-bge-m3-embedder-retires.md). Kept as the record.
+
 ## Change for review
 
 Run the existing BGE-M3 embedding model in a digest-pinned upstream llama.cpp Intel server container. Keep the chat image and its settings, the model checksum, embedding alias, first-token pooling, front door and client credentials. Manage the container through the existing embedding systemd service and Ansible role. The proposed decision is recorded in [ADR 0060](decisions/0060-serve-embeddings-from-a-pinned-llama-cpp-intel-container.md).

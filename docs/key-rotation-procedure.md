@@ -1,68 +1,36 @@
-# WireGuard Key Rotation Procedure
+# Changing the cloud relay's WireGuard key
 
-## Overview
+Do this if the key may have leaked, or as routine maintenance. Plex, Jellyfin, Valheim and the personal VPN are unreachable from outside between steps 3 and 4, so do those back to back.
 
-Rotate the VPS WireGuard keypair periodically or if a key is suspected compromised. The process generates a new keypair on the VPS, then requires manual update of the pfSense peer configuration.
+> **Do not use `make vps-rotate-keys`.** Found by reading the code on 2026-12-15:
+> - It connects to the relay's public address, where SSH is closed after setup.
+> - Its restart step uses shell syntax that Ansible's `command` module does not run, so the old key stays active until the next restart.
+> - It never saves the new key to Infisical, so the next `make vps-ansible` puts the old key back.
 
-**Downtime:** ~30 seconds (time to update pfSense + PersistentKeepalive reconnect)
+The steps below use the normal deploy, which reads the key from Infisical. The order comes from reading the `vps_wireguard` role; it has not been rehearsed. Keep the Vultr web console open in case the tunnel does not come back.
 
-## Procedure
+1. **Make a new key pair** on your workstation:
 
-### 1. Run Key Rotation Playbook
+   ```bash
+   umask 077
+   wg genkey > /tmp/vps.key
+   wg pubkey < /tmp/vps.key > /tmp/vps.pub
+   ```
 
-```bash
-make vps-rotate-keys
-```
+2. **Save both in Infisical**, folder `/vps`: `vps_wg_private_key` and `vps_wg_public_key`. The private key there is the one every deploy uses. Changing `secrets.sops.yml` has no effect.
 
-This generates a new keypair on the VPS, updates the VPS WireGuard config, and displays the new public key.
+3. **Deploy it:** `make vps-ansible`. The relay restarts WireGuard with the new key, which cuts the connection Ansible is using. Expect the run to stop with a connection error near the end.
 
-### 2. Update pfSense
+4. **Update pfSense.** In *VPN > WireGuard > Peers*, edit the VPS peer, paste the new public key, save, and press **Apply Changes**. Saving alone does not change the running tunnel.
 
-1. Navigate to **VPN > WireGuard > Peers**
-2. Edit the VPS peer (Vultr VPS Dallas)
-3. Replace **Public Key** with the new key displayed by the playbook
-4. Save and Apply Changes
+5. **Check it.** *Status > WireGuard* should show a new handshake within about 25 seconds. Run `make vps-ansible` again; it should now finish. Then open Plex from a phone on mobile data.
 
-### 3. Verify Tunnel Reconnects
+6. **Delete the local copies:** `rm /tmp/vps.key /tmp/vps.pub`.
 
-Within 25 seconds (PersistentKeepalive interval), the tunnel should re-establish:
+If there is no handshake, see "Tunnel dead after a VPS rebuild" in [pfsense-wireguard-vps-peer.md](pfsense-wireguard-vps-peer.md).
 
-1. **pfSense:** Status > WireGuard — check "Latest Handshake" updates
-2. **VPS:** `wg show wg0` — verify peer handshake timestamp
-3. **Functional test:** Access Plex via the VPS public endpoint
+## If the relay itself was broken into
 
-### 4. Update Secrets File
+Do steps 1 and 2 first, then run `make vps-rebuild` instead of step 3. It replaces the server and keeps its public address. A rebuild alone does **not** change the key, because it reuses the one in Infisical. Finish with steps 4 to 6.
 
-Update `ansible/group_vars/secrets.sops.yml` with the new private key so future Ansible runs use the correct key:
-
-```bash
-sops ansible/group_vars/secrets.sops.yml
-# Update vps_wg_private_key with the new private key
-```
-
-## Emergency Rotation (Key Compromise)
-
-If a key is suspected compromised:
-
-1. **Immediately** run `make vps-rotate-keys` to replace the VPS key
-2. Update pfSense peer as above
-3. If the VPS itself is compromised, run `make vps-rebuild` instead (full teardown + rebuild)
-4. Review VPS logs in OpenObserve for suspicious activity
-5. Consider rotating the pfSense keypair as well (manual — regenerate in pfSense WireGuard tunnel settings, then update `pfsense_wg_public_key` in secrets.sops.yml and re-run `make vps-deploy`)
-
-## Full VPS Rebuild
-
-If rotation isn't sufficient (VPS compromise suspected):
-
-```bash
-make vps-rebuild
-```
-
-This destroys and recreates the VPS instance from scratch. The reserved IP is preserved, so DNS and pfSense endpoint configuration remain valid. Update the pfSense peer with the new VPS public key after rebuild.
-
-## Schedule
-
-Recommended rotation schedule:
-- **Routine:** Every 90 days
-- **After incident:** Immediately
-- **After VPS rebuild:** Automatic (new keys generated)
+To change pfSense's own key as well, make a new pair in the pfSense tunnel settings, put its public key in `vps_wg_tunnel.pfsense_wg_public_key` in `ansible/group_vars/local/all.yml`, and run `make vps-ansible`.

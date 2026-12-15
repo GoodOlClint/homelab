@@ -1,71 +1,50 @@
-# pfSense Firewall Rules — VPS Relay Traffic
+# pfSense rules for relay and VPN traffic
 
-## Overview
+pfSense is set up by hand. This page describes the rules that let traffic from the cloud relay and from VPN devices reach services at home. If it disagrees with pfSense, pfSense is right, and this page needs fixing.
 
-These rules allow traffic arriving from the VPS WireGuard tunnel to reach internal services. The VPS forwards Plex, Valheim, and mobile WireGuard traffic through the tunnel.
+Last corrected against the code on 2026-12-15. The live pfSense rules were not checked at that time.
 
 ## Interfaces
 
-| Interface | Address | Purpose |
-|-----------|---------|---------|
-| WG_VPS | VPN transit subnet gateway /24 | VPS relay tunnel |
-| WG_VPN | VPN VLAN gateway /24 | Mobile VPN peers |
+| Interface | Carries |
+|---|---|
+| WG_VPS | The tunnel to the cloud relay |
+| WG_VPN | Phones and laptops connected from outside |
 
-## WG_VPS Interface Rules
+## Port forwards on WG_VPS
 
-Traffic from the VPS relay tunnel to internal services:
+The relay sends traffic to pfSense's tunnel address, so these services need a port forward as well as a pass rule. Destination is *WG_VPS address*.
 
-| # | Action | Proto | Source | Dest | Port | Description |
-|---|--------|-------|--------|------|------|-------------|
-| 1 | Pass | TCP | VPN transit subnet | Plex VM (media VLAN) | 32400 | Plex streaming via VPS |
-| 2 | Pass | UDP | VPN transit subnet | Docker VM (services VLAN) | 2456-2458 | Valheim via VPS |
-| 3 | Pass | UDP | VPN transit subnet | WG_VPN address | 51820 | Mobile WG relay |
-| 4 | Pass | Any | VPN transit subnet | VPN VLAN subnet | * | VPS→Mobile VPN subnet |
-| 5 | Block | Any | any | any | * | Default deny |
+| Protocol | Port | Send to |
+|---|---|---|
+| TCP | 32400 | Plex (the `plex` container, services VLAN) |
+| TCP | 443 | Jellyfin, through Traefik (services offset 65) |
+| UDP | 2456–2458 | Valheim (services offset 67) |
 
-## WG_VPN Interface Rules
+"Offset" is the last part of the address on that VLAN.
 
-Traffic from mobile VPN peers to internal network:
+## Pass rules on WG_VPS
 
-| # | Action | Proto | Source | Dest | Port | Description |
-|---|--------|-------|--------|------|------|-------------|
-| 1 | Pass | TCP/UDP | VPN VLAN subnet | AdGuard on services VLAN | 53 | DNS (AdGuard) |
-| 2 | Pass | Any | VPN VLAN subnet | All internal subnets | * | Access homelab subnets |
-| 3 | Pass | Any | VPN VLAN subnet | any | * | Internet (full tunnel) |
-| 4 | Block | Any | any | any | * | Default deny |
+| Protocol | To | Port | Why |
+|---|---|---|---|
+| TCP | Plex | 32400 | Plex |
+| TCP | Traefik | 443 | Jellyfin |
+| UDP | Valheim | 2456–2458 | Valheim |
+| UDP | WG_VPN address | 51820 | Personal VPN connections arriving through the relay |
+| Any | VPN VLAN | Any | Replies to VPN devices |
 
-## NAT / Port Forward Rules
+Everything else is blocked by default.
 
-If services aren't directly routable from the tunnel, add port forwards:
+## Pass rules on WG_VPN
 
-| Interface | Proto | Dest Port | Redirect Target | Redirect Port | Description |
-|-----------|-------|-----------|-----------------|---------------|-------------|
-| WG_VPS | TCP | 32400 | Plex VM IP | 32400 | Plex via relay |
-| WG_VPS | UDP | 2456-2458 | Docker VM IP | 2456-2458 | Valheim via relay |
+| Protocol | To | Port | Why |
+|---|---|---|---|
+| TCP/UDP | AdGuard | 53 | DNS |
+| Any | Internal networks | Any | Reach the homelab |
+| Any | Anywhere | Any | Internet, when the device sends all its traffic through the VPN |
 
-## Traffic Flow
+## Good to know
 
-### Plex (TCP 32400)
-```
-Internet → VPS:32400 → [nftables DNAT → pfSense tunnel peer:32400] →
-  WireGuard tunnel → pfSense WG_VPS → NAT/route → Plex VM:32400
-```
-
-### Valheim (UDP 2456-2458)
-```
-Internet → VPS:2456 → [nftables DNAT → pfSense tunnel peer:2456] →
-  WireGuard tunnel → pfSense WG_VPS → NAT/route → Docker VM:2456
-```
-
-### Mobile WireGuard (UDP 51820)
-```
-Mobile → VPS:51820 → [nftables DNAT → pfSense tunnel peer:51820] →
-  WireGuard tunnel → pfSense WG_VPN:51820 → terminates VPN session
-```
-
-## Notes
-
-- The VPS relay is transparent — it DNATs and forwards, never decrypts
-- pfSense terminates both the VPS tunnel (WG_VPS) and mobile sessions (WG_VPN)
-- Mobile traffic is double-encrypted: mobile↔pfSense WireGuard inside pfSense↔VPS WireGuard
-- All rules should be as specific as possible — avoid "pass any any"
+- The relay cannot read VPN traffic. That traffic is encrypted twice: once from the phone to pfSense, and again between the relay and pfSense.
+- The second Valheim server (`valheim2`) has no forward. Players join it with a code.
+- Setup and fault-finding for the tunnel are in [pfsense-wireguard-vps-peer.md](pfsense-wireguard-vps-peer.md).

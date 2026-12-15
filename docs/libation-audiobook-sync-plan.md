@@ -1,6 +1,6 @@
 # Libation audiobook sync — change plan
 
-**Status:** Fleet implementation parked until the post-MS-01 cutover (WP7). **An interim local instance is live on the operator's Mac** — see "Interim bridge" below. Nothing in the *fleet* scope of this plan is implemented.
+**Status:** landed 2026-08-24 as the `libation` Deployment in `kubernetes/plex-services/` (ADR 0037), not as the docker guest described below. Kept as the record; the current rules are in `.claude/rules/kubernetes.md`.
 **Decision record:** [ADR 0018](decisions/0018-audible-library-ingest-rides-libation-in-the-plex-services-stack-one-chapterized-m4b-per-book-staged-before-publish.md)
 **Written:** 2026-08-02
 

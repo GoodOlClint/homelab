@@ -1,6 +1,6 @@
 # VM 240 on two Arc Pro B70s — change plan
 
-- **Status:** APPROVED by the operator 2026-11-18; in progress.
+- **Status:** closed. One model across both cards was rejected on measured results ([investigation](llm-dual-b70-investigation.md)); VM 240 serves from one card and the second is set aside for a tenant (ADR 0068). Approved 2026-11-18.
 - **Amends:** [ADR 0051](decisions/0051-local-inference-on-vm-240-is-ollama-plus-nvidia-pair-behind-caddy-with-per-client-keys-pair-is-opt-in-and-the-macs-join-only-after-a-cross-vlan-enrollment-gate.md) (engine layout), consistent with [ADR 0056](decisions/0056-msi-leaves-ceph-but-stays-a-non-ceph-cluster-member-as-the-gpu-host-and-its-drain-waits-for-three-healthy-osd-hosts.md) (msi as the 2× B70 GPU host).
 - **Operator decisions (interview 2026-11-18):** the chat model spans both cards with vLLM tensor parallel (TP: each layer's weights are split across the cards and both compute every token); VM 240 may be restarted as needed.
 

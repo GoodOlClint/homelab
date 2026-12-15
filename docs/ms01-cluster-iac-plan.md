@@ -1,6 +1,6 @@
 # MS-01 Cluster Migration — IaC Change Plan
 
-**Status:** awaiting operator approval (brownfield gate step 4). **Date:** 2026-07-10.
+**Status:** landed. The cluster, the guest replacements and the Kubernetes move are done; each row below carries its own date. Kept as the record. `crete` is now `ms-01a`, `crete2` is `ms-01b` (removed 2026-11-18), and `pve` is `msi`. For the current layout see [architecture.md](architecture.md). **Written:** 2026-07-10.
 
 Repoints this repo from the single-node `pve` hypervisor to a 3-node PVE 9 cluster (`crete`, `crete2`, rebuilt `pve`) with Ceph, brings the Proxmox hosts themselves under Terraform from first boot, and rebuilds the service fleet greenfield as static-IP LXCs / docker-on-LXC / VMs per the placement doc.
 

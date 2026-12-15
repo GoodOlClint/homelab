@@ -1,39 +1,19 @@
-# UptimeRobot — External Monitoring Setup
+# UptimeRobot: monitoring from outside
 
-Free-tier external monitoring to detect when the entire home network or VPS is down (complements internal Uptime Kuma).
+UptimeRobot is a free outside service. It notices when the whole house or the cloud relay is offline, which monitoring inside the house cannot report.
 
-## Account Setup
+The monitors are created by hand at [uptimerobot.com](https://uptimerobot.com), with alerts sent to its phone app:
 
-1. Create a free account at [uptimerobot.com](https://uptimerobot.com)
-2. Install the UptimeRobot mobile app for push notifications
+| Monitor | Type | Target | Interval |
+|---|---|---|---|
+| Cloud relay | Ping | The relay's public address (`terraform -chdir=terraform output vps_reserved_ip`) | 5 minutes |
+| Plex from outside | HTTP | `https://plex.<media domain>:32400/identity` | 5 minutes |
+| Home network | Heartbeat | None; it waits for a signal from home | 1 minute |
 
-## Monitors
+Plex accepts only encrypted connections, so a plain `http://` check gets an empty reply.
 
-### 1. ICMP Ping — VPS Public IP
+## The heartbeat
 
-- **Type:** Ping
-- **Target:** VPS reserved IP (from `terraform output vps_public_ip`)
-- **Interval:** 5 minutes
-- **Alert contacts:** Mobile push
+A small Kubernetes job, `uptimerobot-heartbeat` in `kubernetes/monitoring/app.yaml`, calls the heartbeat address once a minute. If the calls stop, the house, its internet connection or the Kubernetes cluster is down.
 
-### 2. HTTP Check — Plex via VPS
-
-- **Type:** HTTP
-- **URL:** `http://<VPS_IP>:32400/identity`
-- **Interval:** 5 minutes
-- **Alert contacts:** Mobile push
-
-Returns XML if the full path works: VPS → WireGuard → pfSense → Plex.
-
-### 3. Heartbeat — Home Network
-
-- **Type:** Heartbeat
-- **Interval:** 60 seconds (expects a ping every 60s)
-- **Alert contacts:** Mobile push
-
-After creating the heartbeat monitor, copy the heartbeat URL and add it to `secrets.sops.yml` as `uptimerobot_heartbeat_url`. The monitoring VM will curl this URL every minute via cron. If UptimeRobot stops receiving pings, the home network is down.
-
-Cron job (deployed automatically by the monitoring role):
-```
-* * * * * curl -fsS --max-time 10 https://heartbeat.uptimerobot.com/XXXXX > /dev/null 2>&1
-```
+To change the address, update `uptimerobot_heartbeat_url` in the Infisical folder `/monitoring`. The job picks it up on its own.

@@ -528,6 +528,7 @@ validate:
 	@$(VENV_PYTHON) scripts/flux_check.py $(CURDIR) --build-only --cluster ci >/dev/null && echo "flux-ci trees build"
 	@$(VENV_PYTHON) scripts/test_axosyslog_routing.py
 	@$(VENV_PYTHON) scripts/check_apt_proxy_probe.py $(CURDIR)
+	@$(VENV_PYTHON) scripts/check_doc_links.py $(CURDIR)
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_identity_paging.py
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_tenant_inventories.py
 	@$(VENV_PYTHON) scripts/test_github_agent_mcp.py

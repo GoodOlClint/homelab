@@ -1,16 +1,19 @@
-# authentik — two realms on the cluster (ADR 0040 P5c)
+# authentik — two realms (ADR 0040 P5c, ADR 0049)
 
-`make talos-authentik` deploys `kubernetes/authentik/` twice from one tree (`REALM=internal|external` for one). Everything declarative lives in the realm's blueprint (`blueprint-internal.yaml`, `blueprint-external.yaml`), applied by the worker at deploy time; the steps below are the parts that live outside the repo (other products' UIs, the Cloudflare dashboard) or are per-person.
+authentik provides single sign-on. There are two separate copies, called realms, so that people outside the household never share a login system with the admin tools.
 
 | | Internal realm | External realm |
 |---|---|---|
-| Namespace / Infisical folder | `authentik` / `/authentik` | `authentik-ext` / `/authentik-ext` |
-| URL | `https://auth.<service domain>` (Ingress, LAN/VPN only) | `https://auth.<media domain>` (Cloudflare tunnel, no Ingress) |
-| Users | operator | family + operator |
-| Consumers | Traefik forward-auth (arr stack, Homepage, Kiwix, Tautulli), OIDC: Grafana, MeshCentral, PDM, PVE, PBS | LDAP outpost → Jellyfin (P5d), Seerr via Jellyfin accounts |
-| Admin login | `akadmin` / Infisical `/authentik/bootstrap_password` | `akadmin` / Infisical `/authentik-ext/bootstrap_password` |
+| For | The operator | Family, plus the operator |
+| Runs on | The `authentik` guest (container 213) | Kubernetes, app `authentik-ext` |
+| Deploy with | `make ansible authentik` | A push to `main`, then `make k8s-apps` |
+| Address | `https://auth.<service domain>`, home and VPN only | `https://auth.<media domain>`, through the Cloudflare tunnel |
+| Used by | Traefik login checks, Grafana, MeshCentral, PDM, PVE, PBS, pfSense | Jellyfin |
+| Admin login | `akadmin`, Infisical `/authentik/bootstrap_password` | `akadmin`, Infisical `/authentik-ext/bootstrap_password` |
 | API token | `/authentik/bootstrap_token` | `/authentik-ext/bootstrap_token` |
-| Postgres dump | nightly 02:20 → PBS ns `databases`, backup-id `authentik-postgres` | same, `authentik-ext-postgres` |
+| Database backup | 02:20 nightly to PBS namespace `databases`, ID `authentik-postgres` | Same, ID `authentik-ext-postgres` |
+
+Each realm's settings are in a blueprint file: `kubernetes/authentik/blueprint-internal.yaml` and `blueprint-external.yaml`. Both files live there even though the internal realm is not on Kubernetes. The steps below are the ones no code covers, because they happen in another product's web page or once per person.
 
 Both admins should register a passkey (user settings → MFA devices → WebAuthn) and the external `akadmin` password must never be reused for anything on the LAN.
 
@@ -26,7 +29,7 @@ Jellyfin binds as `cn=ldapsvc,ou=users,dc=ldap,dc=goauthentik,dc=io` with `/auth
 
 ## External realm — Jellyfin (P5d)
 
-`make talos-jellyfin` (`kubernetes/jellyfin/`) owns everything Jellyfin-side: the first-run wizard, the LDAP-Auth plugin install and its configuration, and the Movies/TV/Music libraries are driven through the API from inside the pod, so nothing is set in the Jellyfin UI. The plugin admits members of `family` or `admins` (search filter on `memberOf`), makes `admins` Jellyfin administrators, creates the Jellyfin user on first login (`CreateUsersFromLdap`) with every library enabled, and password changes stay in authentik (`AllowPassChange: false` — use the recovery link). The local `admin` account (Infisical `/jellyfin/admin_password`) exists only for the API and as the break-glass login.
+Flux deploys `kubernetes/jellyfin/`, and `make k8s-apps` sets up everything inside Jellyfin: the first-run wizard, the LDAP-Auth plugin install and its configuration, and the Movies/TV/Music libraries are driven through the API from inside the pod, so nothing is set in the Jellyfin UI. The plugin admits members of `family` or `admins` (search filter on `memberOf`), makes `admins` Jellyfin administrators, creates the Jellyfin user on first login (`CreateUsersFromLdap`) with every library enabled, and password changes stay in authentik (`AllowPassChange: false` — use the recovery link). The local `admin` account (Infisical `/jellyfin/admin_password`) exists only for the API and as the break-glass login.
 
 - A family member's first Jellyfin login is their authentik username + password on any client (web, Roku, Android TV, Swiftfin) — the LDAP outpost caches users, so an account enrolled seconds ago may take a refresh cycle to be accepted.
 - `https://jellyfin.<media domain>` resolves to Traefik on the LAN (BIND serves the media zone internally) and to the VPS relay from outside (Cloudflare unproxied A/AAAA → VPS DNAT 443 → pfSense WG_VPS forward → Traefik); the pfSense forward row is in [pfsense-wireguard-vps-peer.md](pfsense-wireguard-vps-peer.md).
@@ -41,11 +44,16 @@ Client IDs equal the app name; each secret is Infisical `/authentik/<app>_oidc_c
 - **PBS** (hand step): Configuration → Access Control → Realms → Add → OpenID; same fields with `pbs`; redirect `https://proxmox-backup.<service domain>:8007`.
 - **PDM** (hand step, done 2026-08-25): Access Control → Realms → OpenID Connect; same fields with `pdm`. PDM's realm dialog has no redirect field (unlike PVE/PBS) — none needed, the provider's `https://pdm.<service domain>:8443` redirect URI covers it.
 
-Forward-auth: any Ingress opts in with `traefik.ingress.kubernetes.io/router.middlewares: authentik-forward-auth@kubernetescrd` (domain mode — one session cookie on `<service domain>`). The arr apps still show their own login form behind it; set each to *Authentication: External* in its UI to drop the second prompt. Uptime Kuma deliberately stays outside forward-auth: `make uptime-kuma` drives it over socket.io from the workstation and a redirect breaks the handshake; it keeps its own login.
+Forward-auth: any Ingress opts in with `traefik.ingress.kubernetes.io/router.middlewares: authentik-forward-auth@kubernetescrd` (domain mode — one session cookie on `<service domain>`). `make k8s-apps` turns off the arr apps' own login form, so there is no second prompt. Uptime Kuma deliberately stays outside forward-auth: `make uptime-kuma` drives it over socket.io from the workstation and a redirect breaks the handshake; it keeps its own login.
 
 ## Rebuild
 
-A realm rebuild is `kubectl delete ns` + `make talos-authentik REALM=…`; the Infisical folder survives, so every secret and client secret stays stable and the consumers need nothing. Data comes back from the PBS dump: restore `pg_dumpall-<date>.sql.gz` from ns `databases` and `psql -U authentik -f` into the fresh Postgres before the server starts (or after, then restart both Deployments). Verify the lane by snapshot recency on PBS, never by the CronJob's exit code.
+The Infisical folder survives a rebuild, so every password and client secret stays the same and the services that use the realm need no change.
+
+- **Internal:** `make rebuild authentik`. The database is on a separate data volume that outlives the guest, so nothing needs restoring.
+- **External:** if the namespace was deleted, run `make k8s-seed`, `make flux-reconcile TREE=authentik-ext`, then `make k8s-apps`. The old database volume is kept but not reattached on its own; see [ceph-rbd-static-pv.md](ceph-rbd-static-pv.md).
+
+If the database itself is lost, restore `pg_dumpall-<date>.sql.gz` from the PBS namespace `databases` and load it with `psql -U authentik -f` before the server starts. To check that backups work, look at the date of the newest snapshot on PBS, not at whether the job reported success.
 
 ## Internal realm — Zot registry (2026-08-27; OIDC login removed 2026-09-10)
 

@@ -1,22 +1,13 @@
-# VPS Bandwidth Planning
+# Cloud relay bandwidth
 
-## Vultr Plan
+The relay is a Vultr `vc2-1c-1gb` server. Its plan includes 1 TB of traffic a month, according to the note in `terraform/variables.tf`. Check the Vultr billing page for the current limit and overage price.
 
-- **Instance:** `vc2-1c-1gb` (1 vCPU, 1GB RAM, 25GB SSD)
-- **Included bandwidth:** 1TB/month
-- **Overage:** $0.01/GB beyond 1TB
+Expected use, estimated in February 2026 and not measured since:
 
-## Estimated Monthly Usage
+| Service | Per month |
+|---|---|
+| Plex | about 170 GB |
+| Valheim | under 1 GB |
+| Personal VPN | under 1 GB |
 
-| Service | Estimate | Notes |
-|---------|----------|-------|
-| Plex streaming | ~170 GB | Based on typical usage patterns |
-| Valheim game server | <1 GB | Small UDP packets, negligible |
-| Mobile WireGuard | <1 GB | Occasional mobile browsing |
-| **Total** | **~172 GB** | Well within 1TB limit |
-
-## Monitoring
-
-- Check the Vultr dashboard monthly for actual bandwidth usage
-- Vultr sends email alerts at 80% and 100% of bandwidth allocation
-- Optionally, scrape the Vultr API with Prometheus for automated monitoring
+Two things were added later and are not in that estimate: Jellyfin, and the archive.org torrents the relay shares. Torrent uploads can be large. Look at the Vultr dashboard before adding a big one to `vps_seedbox_torrents`.

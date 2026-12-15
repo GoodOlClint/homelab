@@ -1,6 +1,6 @@
 # Local AI workstream — change plan
 
-Status: **PROPOSED 2026-09-10, awaiting operator review.** Decisions: [ADR 0051](decisions/0051-local-inference-on-vm-240-is-ollama-plus-nvidia-pair-behind-caddy-with-per-client-keys-pair-is-opt-in-and-the-macs-join-only-after-a-cross-vlan-enrollment-gate.md) (inference), [ADR 0052](decisions/0052-the-agent-plane-is-an-agent-runner-vm-on-a-dedicated-automation-vlan-and-a-homelab-mcp-gateway-vm-on-the-services-vlan-both-on-msi-outside-the-talos-cluster.md) (agent plane). Nothing is built. This doc is the approval gate; the brownfield gate's interview and two council rounds (Claude + Codex, 2026-09-10) are summarised in §5.
+Status: **partly built.** `llm` (VM 240) runs, with vLLM instead of the Ollama setup described here; `mcp` (VM 242) was built 2026-09-14; `agents` (VMID 241) is not built. Written 2026-09-10. Decisions: [ADR 0051](decisions/0051-local-inference-on-vm-240-is-ollama-plus-nvidia-pair-behind-caddy-with-per-client-keys-pair-is-opt-in-and-the-macs-join-only-after-a-cross-vlan-enrollment-gate.md) (inference), [ADR 0052](decisions/0052-the-agent-plane-is-an-agent-runner-vm-on-a-dedicated-automation-vlan-and-a-homelab-mcp-gateway-vm-on-the-services-vlan-both-on-msi-outside-the-talos-cluster.md) (agent plane). This doc was the approval gate; the brownfield gate's interview and two council rounds (Claude + Codex, 2026-09-10) are summarised in §5.
 
 ## 1. Scope
 

@@ -1,6 +1,6 @@
 # Change plan — VM 240's chat engine moves to vLLM XPU, the embedder to bge-m3
 
-- **Status:** awaiting operator approval (brownfield gate; no implementation before it)
+- **Status:** landed 2026-09-16 (commit 26c55d5). The bge-m3 embedder was retired later by ADR 0068. Kept as the record
 - **Date:** 2026-09-16
 - **Decision record:** [ADR 0051](decisions/0051-local-inference-on-vm-240-is-ollama-plus-nvidia-pair-behind-caddy-with-per-client-keys-pair-is-opt-in-and-the-macs-join-only-after-a-cross-vlan-enrollment-gate.md) (amended by this change)
 - **Evidence:** [b70-bench `results.md`](https://github.com/GoodOlClint/b70-bench) — the bakeoff, the 200k-beside-an-embedder run, and the rejected 27B quants

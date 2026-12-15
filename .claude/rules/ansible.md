@@ -6,13 +6,13 @@ paths:
 
 # Ansible
 
-Loaded when a matching path is read or edited. The repo-wide rules are in `CLAUDE.md`; the incident behind each rule is in [docs/LESSONS.md](docs/LESSONS.md) under the same heading.
+Loaded when a matching path is read or edited. The repo-wide rules are in `CLAUDE.md`; the incident behind each rule is in [docs/LESSONS.md](../../docs/LESSONS.md) under the same heading.
 
 ## Canonical pipelines
 
 **Fleet package caching** (ADR 0021): apt-cacher-ng fronting `archive.ubuntu.com` + `download.proxmox.com` via per-client `Proxy-Auto-Detect` with `DIRECT` fallback — an accelerator, never a bootstrap dependency. The client half is `ansible/roles/apt_proxy` (`make apt-proxy`). Never write a hard `Acquire::http::Proxy` anywhere (a stale one hangs every apt run), and never DNS-rewrite public repo hostnames to a fleet-internal cache. Container images pull through a fleet-local registry with templated `image:` refs (ADR 0022); the registry's own refs stay upstream so it always rebuilds itself from the WAN.
 
-Landing dates, measurements and "found en route" notes for each pipeline: [docs/LESSONS.md](docs/LESSONS.md), same headings.
+Landing dates, measurements and "found en route" notes for each pipeline: [docs/LESSONS.md](../../docs/LESSONS.md), same headings.
 
 ## What Never To Do
 
