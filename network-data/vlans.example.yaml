@@ -58,11 +58,8 @@ metallb:
 # --- Proxmox SDN Zones ---
 sdn_zones:
   Homelab:
-    bridge: "REPLACE_WITH_BRIDGE"                  # e.g., "vmbr1"
+    bridge: "REPLACE_WITH_BRIDGE"                  # e.g., "vmbr0"
     mtu: 1500
-  Storage:
-    bridge: "REPLACE_WITH_BRIDGE"                  # e.g., "vmbr2"
-    mtu: 9000
 
 # --- VLAN Definitions ---
 # Keys are lowercase descriptive names. Policy fields have real values.
@@ -91,7 +88,7 @@ vlans:
     id: REPLACE_WITH_VLAN_ID
     name: "Storage"
     bridge: "REPLACE_WITH_SDN_VNET"
-    sdn_zone: "Storage"
+    sdn_zone: null   # the hosts use this VLAN; a zone here strips their addresses
     mtu: 9000
     description: "Storage network — NFS/iSCSI to NAS, jumbo frames"
     domain_prefix: "storage"
@@ -149,7 +146,7 @@ vlans:
     id: REPLACE_WITH_VLAN_ID
     name: "Infrastructure"
     bridge: "REPLACE_WITH_SDN_VNET"
-    sdn_zone: "Homelab"
+    sdn_zone: null   # the hosts use this VLAN; a zone here strips their addresses
     description: "Infrastructure VLAN — Proxmox hosts"
     domain_prefix: "infra"
     dhcp_enabled: true
