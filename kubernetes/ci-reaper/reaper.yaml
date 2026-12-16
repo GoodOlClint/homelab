@@ -17,7 +17,7 @@ spec:
           securityContext: {seccompProfile: {type: RuntimeDefault}}
           containers:
             - name: reaper
-              image: alpine:3.25.0
+              image: alpine:3.25.1
               resources: {requests: {cpu: 20m, memory: 32Mi}}
               securityContext: {allowPrivilegeEscalation: false}
               env:
