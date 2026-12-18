@@ -1,6 +1,6 @@
 # terraform/hosts/ — Proxmox host/cluster plane
 
-> Names in older steps: `crete` is now `ms-01a`, `crete2` is `ms-01b` (out of the cluster since 2026-11-18), and `pve` is `msi`. `ms-01c` joined later by the same steps.
+> Names in older steps: `crete` is now `ms-01a`, `crete2` is `ms-01b` (out of the cluster 2026-11-18 to 2026-12-18), and `pve` is `msi`. `ms-01c` joined later by the same steps.
 
 Separate Terraform root (own state) for the host plane: host networking, and later
 cluster options / Ceph pool / SDN / ACME. It exists **before** the VM fleet in
