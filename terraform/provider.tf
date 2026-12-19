@@ -4,7 +4,7 @@ terraform {
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
-      version = "~> 0.126" # WP3 floor: LXC container support + cluster features
+      version = "~> 0.127" # WP3 floor: LXC container support + cluster features
     }
     local = {
       source = "hashicorp/local"
