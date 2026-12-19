@@ -19,7 +19,7 @@ ifopen ${ifn}
 dhcp ${ifn} || goto retry
 
 :chain
-chain http://{{ pxe_service_ip }}/boot.ipxe || goto retry
+chain http://{{ pxe_service_ip }}/boot.ipxe && exit || goto retry
 
 :retry
 echo autoexec: failed, retrying in 5s
