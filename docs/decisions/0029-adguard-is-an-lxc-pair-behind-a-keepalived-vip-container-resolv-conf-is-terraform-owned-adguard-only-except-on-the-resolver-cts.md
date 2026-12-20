@@ -1,6 +1,7 @@
 # ADR 0029 — AdGuard is an LXC pair behind a keepalived VIP; container resolv.conf is Terraform-owned, AdGuard-only except on the resolver CTs
 
 - **Status:** Accepted
+- **Amended by:** [ADR 0076](0076-fleet-resolvers-are-the-adguard-shared-address-first-and-then-the-two-adguard-instance-addresses.md)
 - **Amended:** ADR 0040 (P5a, 2026-08-25) removed the rewrite variables and `make adguard-rewrite`; AdGuard now forwards the flat service zone to BIND and answers no internal name itself.
 - **Date:** 2026-08-21
 - **Deciders:** operator + agent

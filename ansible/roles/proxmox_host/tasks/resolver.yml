@@ -1,0 +1,47 @@
+---
+# Shared AdGuard address first, then each instance's own address (ADR 0076).
+# glibc reads at most three nameservers, so the instance list is exactly two.
+- name: Check the resolver bindings
+  ansible.builtin.assert:
+    that:
+      - network_data.dns_servers[0] == network_data.dns_server.dns_ipv4
+      - network_data.dns_server.instance_ipv4 | unique | length == 2
+      - network_data.dns_server.dns_ipv4 not in network_data.dns_server.instance_ipv4
+    quiet: true
+
+- name: Read current resolver
+  ansible.builtin.command:
+    cmd: cat /etc/resolv.conf
+  register: proxmox_host_resolv_current
+  changed_when: false
+
+# Through PVE's own API so /etc/resolv.conf stays PVE-managed (not hand-edited).
+- name: Point the node's resolver at the fleet DNS
+  vars:
+    proxmox_host_resolver_expected: "{{ [network_data.dns_server.dns_ipv4] + network_data.dns_server.instance_ipv4 }}"
+  ansible.builtin.command:
+    cmd: >-
+      pvesh set /nodes/localhost/dns
+      --dns1 {{ proxmox_host_resolver_expected[0] }}
+      --dns2 {{ proxmox_host_resolver_expected[1] }}
+      --dns3 {{ proxmox_host_resolver_expected[2] }}
+      --search {{ proxmox_host_dns_search }}
+  changed_when: true
+  when: >-
+    proxmox_host_resolv_current.stdout | regex_findall('(?m)^nameserver\s+(\S+)') != proxmox_host_resolver_expected
+    or proxmox_host_resolv_current.stdout is not search('search ' ~ proxmox_host_dns_search)
+
+- name: Read the resolver back
+  ansible.builtin.command:
+    cmd: cat /etc/resolv.conf
+  register: proxmox_host_resolv_after
+  changed_when: false
+
+- name: Assert the node lists exactly the fleet resolvers
+  vars:
+    proxmox_host_resolver_expected: "{{ [network_data.dns_server.dns_ipv4] + network_data.dns_server.instance_ipv4 }}"
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_resolv_after.stdout | regex_findall('(?m)^nameserver\s+(\S+)') == proxmox_host_resolver_expected
+    quiet: true
+  when: not ansible_check_mode

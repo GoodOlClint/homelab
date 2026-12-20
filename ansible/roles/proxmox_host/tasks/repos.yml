@@ -1,27 +1,11 @@
 ---
 # Fresh answer-file nodes arrive with the enterprise repos enabled and the
-# bootstrap resolver (1.1.1.1 — blocked from the install VLAN by pfSense), so
+# bootstrap resolver (a public one, blocked from the install VLAN by pfSense), so
 # nothing below could install anything. Resolver + sources first, cache refresh
 # in the same role (a source change is never left for a later play to discover).
 
-- name: Read current resolver
-  ansible.builtin.command:
-    cmd: cat /etc/resolv.conf
-  register: _resolv_current
-  changed_when: false
-
-# Through PVE's own API so /etc/resolv.conf stays PVE-managed (not hand-edited).
-- name: Point the node's resolver at the fleet DNS (AdGuard first)
-  ansible.builtin.command:
-    cmd: >-
-      pvesh set /nodes/{{ inventory_hostname }}/dns
-      --dns1 {{ network_data.dns_servers[0] }}
-      {% if network_data.dns_servers | length > 1 %}--dns2 {{ network_data.dns_servers[1] }}{% endif %}
-      --search {{ proxmox_host_dns_search }}
-  changed_when: true
-  when: >-
-    not (_resolv_current.stdout is search(network_data.dns_servers[0])
-         and _resolv_current.stdout is search('search ' ~ proxmox_host_dns_search))
+- name: Resolver
+  ansible.builtin.import_tasks: resolver.yml
 
 - name: Drop enterprise sources (no subscription)
   ansible.builtin.file:

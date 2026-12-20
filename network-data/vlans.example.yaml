@@ -26,10 +26,11 @@ media_domain: "REPLACE_WITH_MEDIA_DOMAIN"        # e.g., "example.tv"
 internal_zones:
   REPLACE_WITH_SERVICE_DOMAIN: ["vpn"]
 
-# Bootstrap DNS for cloud-init (public DNS first so VMs boot before internal DNS is up)
+# Bootstrap DNS for cloud-init. The shared AdGuard address (dns_server.dns_ipv4) comes first: a public
+# resolver ahead of it NXDOMAIN-poisons internal zones (ADR 0012). The public one is bootstrap failover only.
 dns_servers:
-  - "1.1.1.1"                                     # Public bootstrap (OK to keep)
-  - "REPLACE_WITH_INTERNAL_DNS_IP"                 # Internal DNS server
+  - "REPLACE_WITH_DNS_IPV4"                       # Same value as dns_server.dns_ipv4
+  - "1.1.1.1"                                     # Public bootstrap failover
 
 # Which VLAN key is the management/SSH VLAN (used by hardening role)
 management_vlan: "management"                      # Key name (abstract, not an ID)
@@ -39,6 +40,7 @@ dns_server:
   dns_ipv4: "REPLACE_WITH_DNS_IPV4"               # AdGuard Home address
   dns_ipv6: "REPLACE_WITH_DNS_IPV6"               # AdGuard Home IPv6
   bind_ipv4: "REPLACE_WITH_BIND_IPV4"             # BIND9 authoritative address
+  instance_ipv4: ["REPLACE_WITH_ADGUARD1_IPV4", "REPLACE_WITH_ADGUARD2_IPV4"]  # each AdGuard instance's own address, exactly two (ADR 0076)
   zone_vlans: ["management", "infrastructure", "services", "core", "storage", "work", "iot", "sonos", "guest"]
 
 # --- MetalLB (services VLAN) ---
