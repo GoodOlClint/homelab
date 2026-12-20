@@ -43,7 +43,7 @@ On the machine under test, drop the DNS **replies** (an `nft` input rule on sour
 - `Makefile`: `update-dns` takes `LIMIT=<pattern>` like `proxmox-hosts` does.
 - `make update-dns` runs against `all:!dns` with the Proxmox inventory loaded, which also reaches the Proxmox nodes, `pbs`, `pxe` and `pdm`. This rollout does not use the unrestricted form. Before it, the eligible set is listed from the inventory (VMs that have an `eth_vlan*` interface and a netplan-generated networkd file) and each run is limited to it. A guest outside the set is named in the result as not covered, not silently skipped.
 - Rollout: one VM, then the rest of the eligible set.
-- Done when: `resolvectl dns` on each eligible VM lists the three IPv4 addresses, and the failover check passes on the first VM.
+- Done when: `resolvectl dns` on each eligible VM lists the three IPv4 addresses, and the failover check passes on the first VM. **Done 2026-12-20**: eligible set `apt-cache`, `infisical`, `llm`, `mcp`, `proxmox-backup`, `unifi` (each already had the drop-in). On `mcp`, with replies from the shared address and its current server dropped, the lookup resolved in 5.0 s and systemd-resolved moved to the other instance. Not covered: `pdm` and `pxe`, which have never had the drop-in and still list the shared address plus a public resolver.
 - Rollback: revert the commit and re-run the same limited rollout.
 
 ### Stage 3: Containers

@@ -12,4 +12,7 @@ DNS={{ z.dns_ip }}
 {% if z.dns_ipv6 | default('') | length > 0 %}
 DNS={{ z.dns_ipv6 }}
 {% endif %}
+{% for _inst in network_data.dns_server.instance_ipv4 | default([]) %}
+DNS={{ _inst }}
+{% endfor %}
 Domains={{ service_domain }}

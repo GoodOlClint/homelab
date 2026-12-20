@@ -371,7 +371,7 @@ update-nodes:
 	@NO_MAINT=$(NO_MAINT) scripts/with-maintenance.sh make update-nodes-inner
 
 update-dns:
-	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml ansible/playbooks/update-dns.yml
+	@$(ANSIBLE_PLAYBOOK) -i ansible/inventory/proxmox.yaml ansible/playbooks/update-dns.yml $(if $(LIMIT),--limit $(LIMIT),)
 
 # B3: register the PBS datastore as PVE storage (run once after PBS provisioning,
 # before the first terraform apply with backup_jobs populated)
