@@ -42,7 +42,7 @@ Another project that needs a short-lived machine can ask for one with the *Scrat
 
 ## Kubernetes: the services cluster
 
-Three Talos Linux VMs, one per host: `talos-cp-a` (ms-01a), `talos-cp-b` (ms-01c) and `talos-cp-c` (msi).
+Three Talos Linux VMs, one per MS-01: `talos-cp-a` (ms-01a), `talos-cp-b` (ms-01b) and `talos-cp-c` (ms-01c). A member moves between nodes by migration with its local disk (`qm migrate <id> <node> --with-local-disks`, `--online` only between the MS-01s, which share a CPU model; from msi it goes offline after a drain), one member at a time, with the target node's hook script created first by a targeted `make talos-build`; the member keeps its etcd identity (2026-12-20).
 
 Flux keeps the apps matching this repository. Each app has a folder in `kubernetes/` and an entry in `kubernetes/flux/apps/`.
 
