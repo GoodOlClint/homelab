@@ -85,7 +85,7 @@ locals {
     {
       name      = "proxmox-backup"
       vm_id     = 201 # old 101 + 100 (ADR 0028)
-      node_name = "ms-01c"
+      node_name = "ms-01b"
       # Hypervisor plane (ADR 0030) + the vlan20 leg for the Synology iSCSI LUN (ADR 0017 exception).
       # ip_offset 101 keeps the LUN-side address; on vlan30 it sits inside the DHCP pool (pfSense probes before leasing).
       vlans        = ["vlan30", "vlan20"]
@@ -119,7 +119,7 @@ locals {
     {
       name         = "authentik"
       type         = "lxc"
-      node_name    = "msi"
+      node_name    = "ms-01b"
       vm_id        = 213
       vlans        = ["vlan40"]
       ip_offset    = 113
@@ -155,7 +155,7 @@ locals {
     },
     {
       name         = "apt-cache"
-      node_name    = "msi"
+      node_name    = "ms-01b"
       vm_id        = 216 # old 116 + 100 (ADR 0028); hypervisor plane (ADR 0030)
       vlans        = ["vlan30"]
       ip_offset    = 16
@@ -166,7 +166,7 @@ locals {
     # Human management pane for the cluster + worklab (ADR 0030); class S, no volume.
     {
       name         = "pdm"
-      node_name    = "ms-01c"
+      node_name    = "ms-01b"
       vm_id        = 220
       vlans        = ["vlan30"]
       ip_offset    = 20
@@ -178,7 +178,7 @@ locals {
     },
     {
       name         = "pxe"
-      node_name    = "msi"
+      node_name    = "ms-01b"
       vm_id        = 217 # old 117 + 100 (ADR 0028); hypervisor plane (ADR 0030)
       vlans        = ["vlan30"]
       ip_offset    = 17
