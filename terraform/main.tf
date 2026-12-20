@@ -43,7 +43,8 @@ module "vms" {
   vlans = module.network.vlans
 
   # DNS servers from canonical YAML
-  dns_servers = module.network.dns_servers
+  dns_servers          = module.network.dns_servers
+  dns_instance_servers = module.network.dns_instance_servers
 
   # Pinned guest OS images (ADR 0016)
   create_cloud_image = var.create_cloud_image

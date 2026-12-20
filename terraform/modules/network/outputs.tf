@@ -19,6 +19,11 @@ output "dns_servers" {
   value       = local.network_data.dns_servers
 }
 
+output "dns_instance_servers" {
+  description = "Each AdGuard instance's own address, listed after the shared one (ADR 0076)"
+  value       = local.network_data.dns_server.instance_ipv4
+}
+
 output "management_vlan_key" {
   description = "VLAN map key for the management VLAN (e.g., 'vlan10')"
   value       = "vlan${local.network_data.vlans[local.network_data.management_vlan].id}"

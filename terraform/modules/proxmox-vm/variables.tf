@@ -300,3 +300,9 @@ variable "dns_servers" {
   description = "DNS servers applied to all VM interfaces via cloud-init (sourced from network-data/vlans.yaml)"
   default     = []
 }
+
+variable "dns_instance_servers" {
+  type        = list(string)
+  description = "Each AdGuard instance's own address; containers list them after dns_servers[0] (ADR 0076)"
+  default     = []
+}

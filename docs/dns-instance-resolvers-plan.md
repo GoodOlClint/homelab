@@ -1,6 +1,6 @@
 # Plan: AdGuard instance addresses as second and third resolvers
 
-- **Status:** approved by the operator 2026-12-20; rollout in progress
+- **Status:** approved by the operator and rolled out 2026-12-20, all three stages
 - **Decision record:** [ADR 0076](decisions/0076-fleet-resolvers-are-the-adguard-shared-address-first-and-then-the-two-adguard-instance-addresses.md) (Accepted)
 - **Goal:** a short stall of the AdGuard shared-address holder no longer fails lookups on nodes, VMs or containers.
 
@@ -60,7 +60,8 @@ Stop and ask the operator for a restart window if the rehearsal shows `pct set` 
 
 - The AdGuard pair (`resolver = true`) is not touched. The BIND pair is included: it has no `resolver` flag, lists the shared address only today, and gets the same three.
 - Done when: `pct config <id>` shows the three nameservers on every container except the AdGuard pair, `make plan` shows no container change, and the failover check passes on one container.
-- Rollback: `pct set <id> --nameserver "<shared>"` per container, then revert the commit.
+- **Done 2026-12-20.** The rehearsal on `control` (212) showed `pct set --nameserver` does not reach a running container: Proxmox stores it as pending and writes `/etc/resolv.conf` at the next start. Operator ruling: restart each container. `control`, `plex`, `authentik`, `dns1` and `dns2` were set and rebooted one at a time (`pct reboot`), `dns1` answering before `dns2` was touched; each lists three nameservers with nothing pending, and inside `control` the failover check resolved in 5 s. The full `make plan` shows no resource change (only unrelated Talos output drift), and nothing was applied through Terraform.
+- Rollback: `pct set <id> --nameserver "<shared>"` per container and a restart of it, then revert the commit.
 
 ## Not in scope
 

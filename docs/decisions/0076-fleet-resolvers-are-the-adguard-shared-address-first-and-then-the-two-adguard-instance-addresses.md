@@ -34,6 +34,6 @@ Every node, VM and container resolves through that one address. The Proxmox node
 - The C library resolver reads at most three nameservers, so the list is the shared address plus exactly two instances.
 - A changed instance address is a `vlans.yaml` edit followed by `make proxmox-hosts`, a limited `make update-dns` and a `pct set` per container.
 - A Proxmox node built before any AdGuard instance exists has no working resolver until one is set by hand. That was already true, because the public resolver is blocked there.
-- The pinned Terraform provider reboots a running container when its resolver list changes, so a changed list is set live with `pct set` first and Terraform only records it. The BIND containers get the same three resolvers; only the AdGuard pair keeps its own list.
+- The pinned Terraform provider reboots a running container when its resolver list changes, so a changed list is set with `pct set` first and Terraform only records it. `pct set` leaves the change pending on a running container, which reads it at its next start (measured 2026-12-20), so each container is then restarted one at a time. The BIND containers get the same three resolvers; only the AdGuard pair keeps its own list.
 - `vlans.example.yaml` lists the shared address first, as ADR 0012 requires; it listed a public resolver first until now.
 - Not covered: the Talos nodes (`talos.tf` still passes `dns_servers`), Proxmox Backup Server, the NAS and pfSense.

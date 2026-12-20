@@ -175,8 +175,10 @@ resource "proxmox_virtual_environment_container" "containers" {
     # PVE rewrites a container's resolv.conf from this on every start, so it is
     # the only durable control point (ADR 0029). Resolver guests keep the public
     # failover: they must apt-install before any AdGuard answers.
+    # The provider reboots a running container when this list changes: set a new
+    # list with `pct set --nameserver`, restart the container, plan for no change (ADR 0076).
     dns {
-      servers = each.value.resolver ? var.dns_servers : [var.dns_servers[0]]
+      servers = each.value.resolver ? var.dns_servers : concat([var.dns_servers[0]], var.dns_instance_servers)
     }
 
     # Root gets the SSH key; the standard user is created by Ansible (WP4 common role)
