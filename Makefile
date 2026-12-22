@@ -272,7 +272,7 @@ rebuild-infisical:
 	@echo "Taking a fresh vault dump on the running VM (a restore rewinds /shared to the snapshot)..."
 	@$(MAKE) ansible VM=infisical
 	@VM_IP=$$($(VENV_PYTHON) -c "import yaml; print(yaml.safe_load(open('ansible/inventory/vms.yaml'))['all']['hosts']['infisical']['ansible_host'])"); \
-		ssh -o BatchMode=yes "$$VM_IP" 'sudo /usr/local/bin/infisical_pbs_backup.sh | tail -3'
+		ssh -o BatchMode=yes "$$VM_IP" 'bash -o pipefail -c "sudo /usr/local/bin/infisical_pbs_backup.sh | tail -3"'
 	@echo "Removing Infisical VM protection via the cluster API..."
 	@PVE=$$($(VENV_PYTHON) -c "import yaml; print(next(iter(yaml.safe_load(open('ansible/inventory/proxmox.yaml'))['proxmox']['hosts'].values()))['ansible_host'])"); \
 		ssh -o BatchMode=yes "root@$$PVE" 'pvesh get /cluster/resources --type vm --output-format json' \
