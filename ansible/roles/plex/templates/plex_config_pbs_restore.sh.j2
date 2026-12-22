@@ -49,9 +49,6 @@ else
     error_exit "PBS environment file not found at $PBS_ENV_FILE"
 fi
 
-proxmox-backup-client key show "${PBS_KEYFILE:-}" </dev/null >/dev/null || \
-    error_exit "Client encryption key ${PBS_KEYFILE:-(PBS_KEYFILE unset)} is missing or unreadable"
-
 log "Looking for available backups in PBS..."
 
 set +e
@@ -75,6 +72,24 @@ BACKUP_TIME=$(echo "$LATEST_SNAPSHOT" | cut -d'/' -f2)
 
 log "Found latest backup: host/$BACKUP_ID/$BACKUP_TIME"
 
+MODE=$(printf '%s' "$SNAPSHOTS" | jq -r --arg id "$BACKUP_ID" --arg time "$BACKUP_TIME" '[.[]
+    | select(.["backup-type"] == "host" and .["backup-id"] == $id and (.["backup-time"] | todate) == $time)
+    | (.files // [])[] | select(.filename | test("[.](didx|fidx)$")) | .["crypt-mode"] // "unknown"]
+    | unique | join(",")')
+
+case "$MODE" in
+    encrypt)
+        proxmox-backup-client key show "${PBS_KEYFILE:-}" </dev/null >/dev/null || \
+            error_exit "Snapshot is encrypted and client encryption key ${PBS_KEYFILE:-(PBS_KEYFILE unset)} is missing or unreadable"
+        set -- --keyfile "$PBS_KEYFILE"
+        ;;
+    none)
+        log "Snapshot predates client encryption: restoring without a key"
+        set --
+        ;;
+    *) error_exit "Cannot tell whether the snapshot is encrypted (archive crypt-mode: ${MODE:-no archives})" ;;
+esac
+
 mkdir -p "$RESTORE_DIR"
 
 log "Restoring backup from PBS..."
@@ -83,7 +98,7 @@ if ! proxmox-backup-client restore \
     --ns "$PBS_NAMESPACE" \
     "host/$BACKUP_ID/$BACKUP_TIME" \
     "plex-config.pxar" "$RESTORE_DIR" \
-    --keyfile "$PBS_KEYFILE"; then
+    "$@"; then
     error_exit "Failed to restore backup from PBS"
 fi
 

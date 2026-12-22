@@ -533,6 +533,7 @@ validate:
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_tenant_inventories.py
 	@$(VENV_PYTHON) scripts/test_github_agent_mcp.py
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_pbs_cache_paths.py
+	@PATH=$(CURDIR)/.venv/bin:$$PATH bash scripts/test_pbs_restore_keyfile.sh
 	@PATH=$(CURDIR)/.venv/bin:$$PATH $(VENV_PYTHON) scripts/test_pbs_push_jobs.py
 	@bash scripts/test_security_guardrails.sh
 	@bash scripts/test_dr_bundle.sh
