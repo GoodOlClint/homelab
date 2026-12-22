@@ -138,7 +138,9 @@
       register: _off_src_ns
       changed_when: false
       check_mode: false
-      when: _off_push.jobs | default([]) | selectattr('encrypted_only') | list | length > 0
+      when:
+        - _off_push.jobs | default([]) | selectattr('encrypted_only') | list | length > 0
+        - _off_push.source_store in (_off_live.datastores | map(attribute='name'))
 
     - name: Read the snapshots of the namespaces an encrypted-only push job covers
       ansible.builtin.command: >-

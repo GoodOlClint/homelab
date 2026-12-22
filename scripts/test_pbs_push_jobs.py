@@ -2,7 +2,7 @@
 """Pins the push-job encryption field of ansible/roles/proxmox_backup: offsite_bindings.yml renders a job as
 on-the-fly (`encrypted_only` false or absent: active key = the bound key) or source-encrypted (true: no active
 key) and rejects a non-boolean; offsite_push_checks.yml accepts a live job in either form, rejects any other,
-and refuses to turn a job encrypted-only while the newest snapshot of a covered group is unencrypted."""
+and refuses an encrypted-only job while the newest snapshot of a covered group is unencrypted."""
 import json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,7 +92,8 @@ def main():
     for live in ([], [on_fly]):
         p = checks(push, live, stale)
         assert len(p) == 1 and "b2-ns-b: newest snapshot of b host/g1 is not encrypted" in p[0], p
-    assert checks(push, [source], stale) == [], "an already encrypted-only job is not re-checked"
+    p = checks(push, [source], stale)
+    assert len(p) == 1 and "b2-ns-b: newest snapshot of b host/g1 is not encrypted" in p[0], p
     p = checks(push, [], {"b/child": [snap("g2", 1, "none")]})
     assert len(p) == 1 and "b/child host/g2" in p[0], p
     print("pbs push jobs: ok")

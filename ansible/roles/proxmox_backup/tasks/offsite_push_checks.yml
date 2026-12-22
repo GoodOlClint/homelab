@@ -4,8 +4,8 @@
 # encrypted_only job covers). Out: _off_push_problems.
 # A live push job is accepted in either policy form, on-the-fly (`encrypted-only false`, active key = the bound
 # key) or source-encrypted (`encrypted-only true`, no active key), so a binding flip converges by update.
-# A job turning encrypted-only (absent, or live in the on-the-fly form) is refused while the newest snapshot of
-# any group it covers holds an unencrypted archive: PBS would skip that group without an error (ADR 0071).
+# An encrypted-only job is refused while the newest snapshot of any group it covers holds an unencrypted archive:
+# PBS would skip that group without an error (ADR 0071).
 - name: Check the push jobs against the live jobs and their source snapshots
   ansible.builtin.set_fact:
     _off_push_problems: >-
@@ -24,7 +24,7 @@
       {%- set _ = p.append(j.id ~ ': existing sync job is not the push of ' ~ j.ns ~ ' to ' ~ j.store ~ ' either on the fly with active key ' ~ pp.key ~ ' or encrypted-only with no active key (direction, stores, remote, ns, remote-ns, group-filter, associated-key, owner, max-depth, encrypted-only, remove-vanished, active-encryption-key, verified-only, transfer-last)') -%}
       {%- endif -%}
       {%- endif -%}
-      {%- if j.encrypted_only and (sj is none or not (sj.get('encrypted-only', false) | bool)) -%}
+      {%- if j.encrypted_only -%}
       {%- for ns, snaps in (_off_src_snaps | default({})).items() if ns == j.ns or j.ns == '' or ns.startswith(j.ns ~ '/') -%}
       {%- set newest = {} -%}
       {%- for s in snaps -%}
