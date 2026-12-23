@@ -14,7 +14,7 @@ spec:
       containers:
         - name: openobserve
           # Pinned: each release migrates the metadata DB one way, so a bump is tested on a DB copy first (renovate watches this line).
-          image: ${REGISTRY}/public.ecr.aws/zinclabs/openobserve:v1.2.0-amd64
+          image: ${REGISTRY}/public.ecr.aws/zinclabs/openobserve:v1.3.0-amd64
           resources: {requests: {cpu: 100m, memory: 512Mi}}
           ports: [{containerPort: 5080}]
           env:
