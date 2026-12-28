@@ -1,20 +1,35 @@
 ---
+# Every entry is a git source at an exact tag, so an install never contacts galaxy.ansible.com. A collection
+# installed from git still resolves its own dependencies through Galaxy unless they are listed here too.
 collections:
-  - name: community.docker
-    version: ">=5.0.0"
-  - name: community.general
-    version: ">=12.0.0"
-  - name: community.proxmox
-    version: ">=2.0.0"
-  - name: community.sops
-    version: ">=2.0.0"
-  - name: infisical.vault
-    version: ">=1.0.0"
-  - name: pfsensible.core
-    version: ">=0.7.0"
+  - name: https://github.com/ansible-collections/community.docker
+    type: git
+    version: 5.4.1
+  # Dependency of community.docker.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering
+    type: git
+    version: 1.1.5
+  - name: https://github.com/ansible-collections/community.general
+    type: git
+    version: 14.1.0
+  - name: https://github.com/ansible-collections/community.proxmox
+    type: git
+    version: 2.1.0
+  - name: https://github.com/ansible-collections/community.sops
+    type: git
+    version: 2.5.1
+  # The tag's galaxy.yml still says 1.0.0, so the install reports infisical.vault:1.0.0.
+  - name: https://github.com/Infisical/ansible-collection
+    type: git
+    version: 1.2.3
+  - name: https://github.com/pfsensible/core
+    type: git
+    version: 0.8.0
   - name: https://github.com/GoodOlClint/ansible-collection-uptime_kuma
     type: git
     version: v0.3.1
 roles:
   - name: geerlingguy.docker
+    src: https://github.com/geerlingguy/ansible-role-docker
+    scm: git
     version: "8.0.1"

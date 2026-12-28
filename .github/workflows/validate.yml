@@ -22,6 +22,7 @@ jobs:
           path: |
             .venv
             ~/.ansible/collections
+            ~/.ansible/roles
             terraform/.terraform
             terraform/hosts/.terraform
             terraform/unifi/.terraform
