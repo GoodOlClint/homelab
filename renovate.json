@@ -91,14 +91,14 @@
       "allowedVersions": "/^\\d+\\.\\d+\\.[1-9]\\d*$/"
     },
     {
-      "description": "The ansible-galaxy manager passes the uptime_kuma collection's git URL to github-tags, which takes owner/repo.",
+      "description": "The ansible-galaxy manager passes a git collection's GitHub URL to github-tags, which takes owner/repo.",
       "matchDatasources": [
         "github-tags"
       ],
       "matchPackageNames": [
-        "https://github.com/GoodOlClint/ansible-collection-uptime_kuma"
+        "/^https://github[.]com//"
       ],
-      "overridePackageName": "GoodOlClint/ansible-collection-uptime_kuma"
+      "overridePackageName": "{{{replace '^https://github[.]com/' '' packageName}}}"
     },
     {
       "description": "Bucket: shared cluster charts. Later rules win, so the app and ARC buckets below take their own trees out of this one. Majors stay one PR each.",
