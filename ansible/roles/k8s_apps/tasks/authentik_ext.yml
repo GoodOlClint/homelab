@@ -31,25 +31,22 @@
   no_log: true
 
 # kubelet refreshes a mounted ConfigMap on its own sync period: apply before it lands re-applies
-# the PREVIOUS blueprint and reports success (2026-08-28).
-- name: Wait for the mounted blueprint to match the repo
-  ansible.builtin.command: >-
-    {{ k8s_apps_kubectl }} -n authentik-ext exec deploy/authentik-worker -- python3 -c
-    "import hashlib;print(hashlib.sha512(open('{{ k8s_apps_blueprint_mount }}','rb').read()).hexdigest())"
-  register: _mounted
-  until: _mounted.stdout == lookup('file', k8s_apps_blueprint, rstrip=False) | hash('sha512')
-  retries: 30
-  delay: 5
-  changed_when: false
-
-# last_applied_hash also covers the blueprint's !Env and !File values, keyed with the secret key
-# (authentik 2026.11), so only authentik can compute it.
-- name: Hash of the mounted blueprint as authentik computes it
+# the PREVIOUS blueprint and reports success (2026-08-28). last_applied_hash also covers the
+# blueprint's !Env and !File values, keyed with the secret key (authentik 2026.11), so only authentik
+# can compute it; both hashes come from one read of the mounted file.
+- name: Wait for the mounted blueprint to match the repo, and hash it as authentik does
   ansible.builtin.command: >-
     {{ k8s_apps_kubectl }} -n authentik-ext exec deploy/authentik-worker -- ak shell -c
-    "from authentik.blueprints.v1.hash import blueprint_hash;
-    print('BPHASH', blueprint_hash(open('{{ k8s_apps_blueprint_mount }}', encoding='utf-8').read()))"
+    "import hashlib; from authentik.blueprints.v1.hash import blueprint_hash;
+    b = open('{{ k8s_apps_blueprint_mount }}', 'rb').read();
+    print('BPFILE', hashlib.sha512(b).hexdigest());
+    print('BPHASH', blueprint_hash(b.decode('utf-8')))"
   register: _bp_hash
+  until: >-
+    (_bp_hash.stdout | default('') | regex_search('BPFILE ([0-9a-f]{128})', '\\1') | default([''], true) | first)
+    == lookup('file', k8s_apps_blueprint, rstrip=False) | hash('sha512')
+  retries: 30
+  delay: 5
   changed_when: false
 
 - name: Blueprint facts
