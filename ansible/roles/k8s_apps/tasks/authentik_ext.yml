@@ -19,7 +19,7 @@
   ansible.builtin.command: "{{ k8s_apps_kubectl }} -n authentik-ext rollout status deploy postgres authentik-server authentik-worker --timeout=600s"
   changed_when: false
 
-- name: Blueprint instance (the worker discovers the mounted file; last_applied_hash is sha512 of its content)
+- name: Blueprint instance (the worker discovers the mounted file)
   ansible.builtin.command:
     cmd: "{{ k8s_apps_kubectl }} -n authentik-ext exec -i deploy/authentik-server -- python3 -"
     stdin: |
@@ -30,26 +30,34 @@
   changed_when: false
   no_log: true
 
+# kubelet refreshes a mounted ConfigMap on its own sync period: apply before it lands re-applies
+# the PREVIOUS blueprint and reports success (2026-08-28). last_applied_hash also covers the
+# blueprint's !Env and !File values, keyed with the secret key (authentik 2026.11), so only authentik
+# can compute it; both hashes come from one read of the mounted file.
+- name: Wait for the mounted blueprint to match the repo, and hash it as authentik does
+  ansible.builtin.command: >-
+    {{ k8s_apps_kubectl }} -n authentik-ext exec deploy/authentik-worker -- ak shell -c
+    "import hashlib; from authentik.blueprints.v1.hash import blueprint_hash;
+    b = open('{{ k8s_apps_blueprint_mount }}', 'rb').read();
+    print('BPFILE', hashlib.sha512(b).hexdigest());
+    print('BPHASH', blueprint_hash(b.decode('utf-8')))"
+  register: _bp_hash
+  until: >-
+    (_bp_hash.stdout | default('') | regex_search('BPFILE ([0-9a-f]{128})', '\\1') | default([''], true) | first)
+    == lookup('file', k8s_apps_blueprint, rstrip=False) | hash('sha512')
+  retries: 30
+  delay: 5
+  changed_when: false
+
 - name: Blueprint facts
   ansible.builtin.set_fact:
-    _bp_want: "{{ lookup('file', k8s_apps_blueprint, rstrip=False) | hash('sha512') }}"
+    _bp_want: "{{ _bp_hash.stdout | regex_search('BPHASH ([0-9a-f]{128})', '\\1') | first }}"
     _bp_have: "{{ (_bp.stdout | from_json | first | default({})).last_applied_hash | default('') }}"
     _bp_pk: "{{ (_bp.stdout | from_json | first | default({})).pk | default('') }}"
 
 - name: Apply the blueprint
   when: _bp_want != _bp_have
   block:
-    # kubelet refreshes a mounted ConfigMap on its own sync period: apply before it lands re-applies
-    # the PREVIOUS blueprint and reports success (2026-08-28).
-    - name: Wait for the mounted blueprint to match the repo
-      ansible.builtin.command: >-
-        {{ k8s_apps_kubectl }} -n authentik-ext exec deploy/authentik-worker -- python3 -c
-        "import hashlib;print(hashlib.sha512(open('{{ k8s_apps_blueprint_mount }}','rb').read()).hexdigest())"
-      register: _mounted
-      until: _mounted.stdout == _bp_want
-      retries: 30
-      delay: 5
-      changed_when: false
     - name: Wait for the worker to discover it (fresh cluster)
       ansible.builtin.command:
         cmd: "{{ k8s_apps_kubectl }} -n authentik-ext exec -i deploy/authentik-server -- python3 -"

@@ -18,3 +18,11 @@
     AND subkey = 'finding' AND value = '1'
     AND key NOT IN (SELECT key FROM plist WHERE path = '/Library/Managed Preferences/org.cis_lvl1_studio.audit.plist'
     AND subkey = 'exempt' AND value = '1'));
+- name: "macOS update follow-up has run for this build"
+  platform: darwin
+  description: post-os-upgrade.sh last finished on the macOS build the host runs now. A macOS update resets two CIS settings and can leave Xcode without its Metal compiler.
+  resolution: Fleet runs post-os-upgrade.sh on failure; run it by hand from the host's Scripts tab and read its output if this stays failing.
+  run_script: post-os-upgrade.sh
+  query: >-
+    SELECT 1 FROM plist WHERE path = '/Library/Preferences/local.post-os-upgrade.plist'
+    AND key = 'build' AND value = (SELECT build FROM os_version);

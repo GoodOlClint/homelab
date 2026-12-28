@@ -5,10 +5,12 @@ set -euo pipefail
 cd /
 brew=/opt/homebrew/bin/brew
 owner=$(stat -f %Su /opt/homebrew)
-before=$(sudo -u "$owner" -H "$brew" list --versions omlx)
+# Tap-qualified: homebrew-cask also has an omlx, and brew upgrade resolves the bare name to that cask.
+formula=jundot/omlx/omlx
+before=$(sudo -u "$owner" -H "$brew" list --versions "$formula")
 sudo -u "$owner" -H "$brew" update --quiet
-sudo -u "$owner" -H "$brew" upgrade omlx
-after=$(sudo -u "$owner" -H "$brew" list --versions omlx)
+sudo -u "$owner" -H "$brew" upgrade "$formula"
+after=$(sudo -u "$owner" -H "$brew" list --versions "$formula")
 if [ "$before" = "$after" ]; then echo "$after already current; no restart"; exit 0; fi
 echo "$before -> $after"
 # A brew Python upgrade moves Python.app to a new Cellar path, which the application firewall treats as a
