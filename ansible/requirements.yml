@@ -4,7 +4,7 @@
 collections:
   - name: https://github.com/ansible-collections/community.docker
     type: git
-    version: 5.4.1
+    version: 5.4.2
   # Dependency of community.docker.
   - name: https://github.com/ansible-collections/community.library_inventory_filtering
     type: git
@@ -17,7 +17,7 @@ collections:
     version: 2.1.0
   - name: https://github.com/ansible-collections/community.sops
     type: git
-    version: 2.5.1
+    version: 2.5.2
   # The tag's galaxy.yml still says 1.0.0, so the install reports infisical.vault:1.0.0.
   - name: https://github.com/Infisical/ansible-collection
     type: git
